@@ -1,0 +1,105 @@
+package com.photosorter.app
+
+import android.Manifest
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Prefs.init(this)
+        Store.init(this)
+        Notifier.createChannel(this)
+        schedule(this)
+    }
+
+    companion object {
+        private const val WORK = "auto-sort"
+
+        fun schedule(ctx: Context) {
+            val wm = WorkManager.getInstance(ctx)
+            if (Prefs.autoEnabled) {
+                val req = PeriodicWorkRequestBuilder<SortWorker>(15, TimeUnit.MINUTES).build()
+                wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+            } else {
+                wm.cancelUniqueWork(WORK)
+            }
+        }
+    }
+}
+
+/** 15분마다 깨어나 새 사진을 정리한다. */
+class SortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        try {
+            Scanner.run(applicationContext)
+            Notifier.maybeDailySummary(applicationContext)
+        } catch (e: Exception) {
+            // 다음 주기에 다시 시도
+        }
+        return Result.success()
+    }
+}
+
+object Notifier {
+    private const val CHANNEL = "summary"
+
+    fun createChannel(ctx: Context) {
+        val ch = NotificationChannel(CHANNEL, "하루 요약", NotificationManager.IMPORTANCE_LOW)
+        ctx.getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
+    }
+
+    /** 밤 9시 이후 하루 1번 요약 알림 */
+    fun maybeDailySummary(ctx: Context) {
+        if (!Prefs.notify) return
+        if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 21) return
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(Date())
+        if (Prefs.lastSummaryDay == day) return
+        Prefs.lastSummaryDay = day
+
+        val t = Store.today()
+        if (t.person + t.doc + t.review == 0) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val open = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val text = "인물 ${t.person}장 · 서류 ${t.doc}장 정리" +
+            if (t.review > 0) " · 검토 대기 ${t.review}장" else ""
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle("오늘의 사진 정리")
+            .setContentText(text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(1, n)
+        } catch (e: SecurityException) {
+            // 알림 권한 없음
+        }
+    }
+}

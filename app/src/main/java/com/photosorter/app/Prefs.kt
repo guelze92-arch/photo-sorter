@@ -1,0 +1,62 @@
+package com.photosorter.app
+
+import android.content.Context
+import android.content.SharedPreferences
+
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    fun init(ctx: Context) {
+        sp = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+    }
+
+    private fun b(key: String, def: Boolean) = sp.getBoolean(key, def)
+    private fun setB(key: String, v: Boolean) = sp.edit().putBoolean(key, v).apply()
+
+    var autoEnabled: Boolean
+        get() = b("auto", true)
+        set(v) = setB("auto", v)
+
+    /** 첫 실행 미리보기 모드: 옮기지 않고 결과만 모음 */
+    var previewMode: Boolean
+        get() = b("preview", true)
+        set(v) = setB("preview", v)
+
+    var srcCamera: Boolean
+        get() = b("src_camera", true)
+        set(v) = setB("src_camera", v)
+
+    var srcDownload: Boolean
+        get() = b("src_download", true)
+        set(v) = setB("src_download", v)
+
+    var srcKakao: Boolean
+        get() = b("src_kakao", true)
+        set(v) = setB("src_kakao", v)
+
+    var notify: Boolean
+        get() = b("notify", true)
+        set(v) = setB("notify", v)
+
+    /** 1(신중) ~ 5(과감) */
+    var sensitivity: Int
+        get() = sp.getInt("sensitivity", 4)
+        set(v) = sp.edit().putInt("sensitivity", v.coerceIn(1, 5)).apply()
+
+    /** 이 시각(초) 이후에 추가된 사진만 처리. 0이면 첫 실행. */
+    var watermark: Long
+        get() = sp.getLong("watermark", 0L)
+        set(v) = sp.edit().putLong("watermark", v).apply()
+
+    var lastRun: Long
+        get() = sp.getLong("last_run", 0L)
+        set(v) = sp.edit().putLong("last_run", v).apply()
+
+    var lastSummaryDay: String
+        get() = sp.getString("last_summary", "") ?: ""
+        set(v) = sp.edit().putString("last_summary", v).apply()
+
+    var reviewMode: String
+        get() = sp.getString("review_mode", "swipe") ?: "swipe"
+        set(v) = sp.edit().putString("review_mode", v).apply()
+}

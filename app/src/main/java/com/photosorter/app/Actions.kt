@@ -1,0 +1,105 @@
+package com.photosorter.app
+
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.os.Environment
+import java.io.File
+import java.util.UUID
+
+/** 실제 파일 이동과 기록. '모든 파일 접근' 권한으로 팝업 없이 동작한다. */
+object Actions {
+
+    fun dirFor(t: Target): File = File(Environment.getExternalStorageDirectory(), t.rel)
+
+    /** 파일을 dir로 옮기고 새 경로를 돌려준다. 같은 이름이 있으면 _1, _2 를 붙인다. */
+    fun moveFile(ctx: Context, srcPath: String, dir: File): String? {
+        val src = File(srcPath)
+        if (!src.exists()) return null
+        if (!dir.exists() && !dir.mkdirs()) return null
+        var dest = File(dir, src.name)
+        var i = 1
+        while (dest.exists()) {
+            val ext = if (src.extension.isEmpty()) "" else ".${src.extension}"
+            dest = File(dir, "${src.nameWithoutExtension}_$i$ext")
+            i++
+        }
+        val ok = src.renameTo(dest) || runCatching {
+            src.copyTo(dest)
+            dest.setLastModified(src.lastModified())
+            src.delete()
+        }.getOrDefault(false)
+        if (!ok) return null
+        // 옛 경로는 갤러리에서 지우고, 새 경로는 등록
+        MediaScannerConnection.scanFile(ctx, arrayOf(src.absolutePath, dest.absolutePath), null, null)
+        return dest.absolutePath
+    }
+
+    private fun record(src: String, dest: String, t: Target, auto: Boolean) {
+        Store.addHistory(MoveRecord(UUID.randomUUID().toString(), src, dest, t.name, System.currentTimeMillis(), auto))
+    }
+
+    fun move(ctx: Context, path: String, t: Target, auto: Boolean): Boolean {
+        val dest = moveFile(ctx, path, dirFor(t)) ?: return false
+        record(path, dest, t, auto)
+        return true
+    }
+
+    /** 미리보기 결과를 실제로 적용하고 자동 이동을 시작한다. */
+    fun applyPending(ctx: Context): Int {
+        var n = 0
+        for (p in Store.pending()) {
+            val t = Target.from(p.target) ?: continue
+            if (move(ctx, p.path, t, auto = true)) n++
+        }
+        Store.clearPending()
+        Prefs.previewMode = false
+        return n
+    }
+
+    /** 검토함 결정. t == null 이면 기타(그대로 둠). */
+    fun resolveReview(ctx: Context, item: ReviewItem, t: Target?) {
+        if (t != null) {
+            if (!move(ctx, item.path, t, auto = false)) {
+                if (!File(item.path).exists()) Store.removeReview(item.path)
+                return
+            }
+        } else {
+            Store.addIgnored(item.path)
+        }
+        val leaning = Target.labelOf(item.leaning)
+        val chosen = t?.label ?: "기타"
+        if (leaning != chosen) {
+            Store.addCorrection(Correction(leaning, chosen, false, System.currentTimeMillis()))
+        }
+        Store.removeReview(item.path)
+    }
+
+    fun targetFor(item: ReviewItem, kind: String): Target? = when (kind) {
+        "PERSON" -> Target.PERSON
+        "DOC" -> if (item.receipt) Target.RECEIPT else Target.DOC
+        else -> null
+    }
+
+    /** 원래 폴더로 되돌린다. 되돌린 사진은 다시 자동 정리하지 않는다. */
+    fun undo(ctx: Context, rec: MoveRecord): Boolean {
+        val back = File(rec.src).parentFile ?: return false
+        val p = moveFile(ctx, rec.dest, back) ?: return false
+        Store.addIgnored(p)
+        Store.removeHistory(rec.id)
+        if (rec.auto) {
+            Store.addCorrection(Correction(Target.labelOf(rec.target), "기타", true, System.currentTimeMillis()))
+        }
+        return true
+    }
+
+    /** 다른 분류 폴더로 바꾼다. */
+    fun change(ctx: Context, rec: MoveRecord, t: Target): Boolean {
+        if (t.name == rec.target) return true
+        val p = moveFile(ctx, rec.dest, dirFor(t)) ?: return false
+        Store.updateHistory(rec.copy(dest = p, target = t.name))
+        if (rec.auto) {
+            Store.addCorrection(Correction(Target.labelOf(rec.target), t.label, true, System.currentTimeMillis()))
+        }
+        return true
+    }
+}
