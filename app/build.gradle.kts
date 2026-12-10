@@ -16,6 +16,8 @@ android {
         targetSdk = 35
         versionCode = runNumber
         versionName = "1.0.$runNumber"
+        // 갤럭시(64비트)용만 포함해서 APK 크기를 줄인다
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     // 고정 서명키: 새 버전을 설치해도 기존 데이터가 유지되도록
