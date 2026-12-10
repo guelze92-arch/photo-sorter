@@ -77,6 +77,7 @@ object Actions {
     fun targetFor(item: ReviewItem, kind: String): Target? = when (kind) {
         "PERSON" -> Target.PERSON
         "DOC" -> if (item.receipt) Target.RECEIPT else Target.DOC
+        "MEDICAL" -> Target.MEDICAL
         else -> null
     }
 

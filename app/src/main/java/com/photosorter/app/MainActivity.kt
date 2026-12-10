@@ -176,7 +176,7 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
     var showPreview by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("사진 정리반", "새 사진을 인물 · 서류로 자동 정리해요")
+        ScreenHeader("사진 정리반", "새 사진을 인물 · 서류 · 의료서류로 자동 정리해요")
 
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,8 +207,9 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 val person = pending.count { it.target == Target.PERSON.name }
                 val receipt = pending.count { it.target == Target.RECEIPT.name }
-                val doc = pending.size - person
-                Text("인물 ${person}장 · 서류 ${doc}장 (영수증 ${receipt}장)", style = MaterialTheme.typography.titleSmall)
+                val medical = pending.count { it.target == Target.MEDICAL.name }
+                val doc = pending.size - person - medical
+                Text("인물 ${person}장 · 서류 ${doc}장 (영수증 ${receipt}장) · 의료 ${medical}장", style = MaterialTheme.typography.titleSmall)
                 if (pending.isNotEmpty()) {
                     TextButton(onClick = { showPreview = !showPreview }) {
                         Text(if (showPreview) "결과 접기" else "결과 보기")
@@ -237,10 +238,14 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Row {
                 StatBox("인물", today.person, Modifier.weight(1f))
-                StatBox("서류", today.doc, Modifier.weight(1f))
+                StatBox("서류", today.doc - today.medical, Modifier.weight(1f))
+                StatBox("의료", today.medical, Modifier.weight(1f))
                 StatBox("검토 대기", today.review, Modifier.weight(1f))
             }
         }
+
+        MedicalSyncCard(tick)
+        BackfillCard(tick, refresh)
 
         OutlinedButton(
             onClick = {

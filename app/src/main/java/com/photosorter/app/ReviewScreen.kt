@@ -105,12 +105,13 @@ fun SwipeReview(item: ReviewItem, remaining: Int, onDecide: (String) -> Unit) {
         offset.x < -thr / 2 -> "인물"
         offset.x > thr / 2 -> "서류"
         offset.y > thr / 2 -> "기타 (그대로)"
+        offset.y < -thr / 2 -> "의료서류"
         else -> null
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            "← 인물     서류 →     ↓ 기타",
+            "← 인물   서류 →   ↑ 의료   ↓ 기타",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -132,6 +133,7 @@ fun SwipeReview(item: ReviewItem, remaining: Int, onDecide: (String) -> Unit) {
                                 o.x < -thr -> decide("PERSON")
                                 o.x > thr -> decide("DOC")
                                 o.y > thr -> decide("OTHER")
+                                o.y < -thr -> decide("MEDICAL")
                                 else -> offset = Offset.Zero
                             }
                         },
@@ -171,6 +173,7 @@ fun SwipeReview(item: ReviewItem, remaining: Int, onDecide: (String) -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { decide("PERSON") }, modifier = Modifier.weight(1f)) { Text("인물") }
             OutlinedButton(onClick = { decide("DOC") }, modifier = Modifier.weight(1f)) { Text("서류") }
+            OutlinedButton(onClick = { decide("MEDICAL") }, modifier = Modifier.weight(1f)) { Text("의료") }
             OutlinedButton(onClick = { decide("OTHER") }, modifier = Modifier.weight(1f)) { Text("기타") }
         }
     }
@@ -220,7 +223,7 @@ fun GridReview(list: List<ReviewItem>, onDecide: (List<ReviewItem>, String) -> U
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("PERSON" to "인물", "DOC" to "서류", "OTHER" to "기타").forEach { (kind, label) ->
+                listOf("PERSON" to "인물", "DOC" to "서류", "MEDICAL" to "의료", "OTHER" to "기타").forEach { (kind, label) ->
                     Button(
                         onClick = { onDecide(chosen, kind); selected = emptySet() },
                         enabled = chosen.isNotEmpty(),

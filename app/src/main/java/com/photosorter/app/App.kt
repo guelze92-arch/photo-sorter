@@ -87,7 +87,7 @@ object Notifier {
             ctx, 0, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = "인물 ${t.person}장 · 서류 ${t.doc}장 정리" +
+        val text = "인물 ${t.person}장 · 서류 ${t.doc}장" + (if (t.medical > 0) "(의료 ${t.medical}장)" else "") + " 정리" +
             if (t.review > 0) " · 검토 대기 ${t.review}장" else ""
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)

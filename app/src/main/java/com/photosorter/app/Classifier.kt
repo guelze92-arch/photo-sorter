@@ -65,6 +65,15 @@ class Classifier : AutoCloseable {
             val receipt = hits >= 2
             val docTarget = if (receipt) Target.RECEIPT else Target.DOC
 
+            // 의료서류: 병원·약국 서류 단어 점수가 높으면 인물/서류보다 우선
+            val med = medicalScore(text.text)
+            if (med >= MED_SURE) {
+                return Classification(Verdict.SURE, Target.MEDICAL, receipt, faces.size, chars, textArea)
+            }
+            if (med >= MED_UNSURE && chars >= CHAR_T[s] / 2) {
+                return Classification(Verdict.UNSURE, Target.MEDICAL, receipt, faces.size, chars, textArea)
+            }
+
             if (faces.isNotEmpty()) {
                 return Classification(Verdict.UNSURE, Target.PERSON, receipt, faces.size, chars, textArea)
             }
@@ -76,6 +85,19 @@ class Classifier : AutoCloseable {
                 else ->
                     Classification(Verdict.OTHER, null, receipt, 0, chars, textArea)
             }
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    /** 예전 사진 훑기용: 얼굴 검사 없이 글자만 읽어 의료서류 점수를 낸다. */
+    suspend fun medicalOnly(path: String): Int {
+        val bmp = loadBitmap(path, maxSide = 1600) ?: return 0
+        return try {
+            val text = textRecognizer.process(InputImage.fromBitmap(bmp, 0)).await()
+            medicalScore(text.text)
+        } catch (e: Exception) {
+            0
         } finally {
             bmp.recycle()
         }
@@ -96,6 +118,28 @@ class Classifier : AutoCloseable {
             "영수증", "합계", "결제", "승인", "카드", "부가세", "과세", "금액",
             "가맹점", "거래일시", "사업자", "TOTAL", "VAT",
         )
+
+        const val MED_SURE = 4
+        const val MED_UNSURE = 2
+
+        // 2점: 병원·약국 서류에만 거의 나오는 말 / 1점: 자주 같이 나오는 말
+        private val MED_STRONG = listOf(
+            "진료비", "진단서", "소견서", "입퇴원", "요양기관", "본인부담", "공단부담", "비급여",
+            "처방전", "약제비", "조제", "세부산정", "세부내역", "진료기간", "질병분류", "상병",
+            "수술확인서", "통원확인서", "진료확인서", "건강보험", "의료급여",
+        )
+        private val MED_WEAK = listOf(
+            "병원", "의원", "약국", "치과", "한의원", "환자", "진료과", "외래", "입원", "급여",
+            "수납", "영수증", "주치의", "의사", "면허번호",
+        )
+        private val KCD = Regex("\\b[A-Z][0-9]{2}\\.[0-9]")
+
+        fun medicalScore(raw: String): Int {
+            val t = raw.replace(Regex("\\s"), "")
+            var score = MED_STRONG.count { t.contains(it) } * 2 + MED_WEAK.count { t.contains(it) }
+            if (KCD.containsMatchIn(raw)) score += 2
+            return score
+        }
 
         fun loadBitmap(path: String, maxSide: Int = 1280): Bitmap? = try {
             val src = ImageDecoder.createSource(File(path))

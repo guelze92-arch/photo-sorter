@@ -127,7 +127,7 @@ object Store {
     }
 
     // ---------- 오늘 통계 ----------
-    data class Today(val person: Int, val doc: Int, val review: Int)
+    data class Today(val person: Int, val doc: Int, val review: Int, val medical: Int = 0)
 
     fun today(): Today {
         val cal = Calendar.getInstance().apply {
@@ -140,6 +140,40 @@ object Store {
             person = h.count { it.target == Target.PERSON.name },
             doc = h.count { it.target != Target.PERSON.name },
             review = review().size,
+            medical = h.count { it.target == Target.MEDICAL.name },
         )
+    }
+
+    // ---------- 예전 사진 훑기 (의료서류 후보) ----------
+    data class Found(val path: String, val score: Int, val taken: Long)
+
+    fun found(): List<Found> = synchronized(lock) {
+        read("bf_found.json").objs { Found(it.getString("path"), it.getInt("score"), it.getLong("taken")) }
+    }
+
+    fun addFound(items: List<Found>) = synchronized(lock) {
+        val old = found().associateBy { it.path }.toMutableMap()
+        items.forEach { old[it.path] = it }
+        save("bf_found.json", old.values.sortedByDescending { it.taken }) {
+            JSONObject().put("path", it.path).put("score", it.score).put("taken", it.taken)
+        }
+    }
+
+    fun removeFound(paths: Set<String>) = synchronized(lock) {
+        save("bf_found.json", found().filter { it.path !in paths }) {
+            JSONObject().put("path", it.path).put("score", it.score).put("taken", it.taken)
+        }
+    }
+
+    fun scanned(): MutableSet<String> = synchronized(lock) {
+        val arr = read("bf_scanned.json")
+        (0 until arr.length()).map { arr.getString(it) }.toMutableSet()
+    }
+
+    fun saveScanned(set: Set<String>) = synchronized(lock) { write("bf_scanned.json", JSONArray(set.toList())) }
+
+    fun resetBackfill() = synchronized(lock) {
+        write("bf_scanned.json", JSONArray())
+        write("bf_found.json", JSONArray())
     }
 }

@@ -4,7 +4,8 @@ package com.photosorter.app
 enum class Target(val label: String, val rel: String) {
     PERSON("인물", "Pictures/인물"),
     DOC("서류·문서", "Pictures/서류/문서"),
-    RECEIPT("서류·영수증", "Pictures/서류/영수증");
+    RECEIPT("서류·영수증", "Pictures/서류/영수증"),
+    MEDICAL("의료서류", "Pictures/의료서류");
 
     companion object {
         fun from(name: String?): Target? = entries.firstOrNull { it.name == name }
