@@ -59,4 +59,18 @@ object Prefs {
     var reviewMode: String
         get() = sp.getString("review_mode", "swipe") ?: "swipe"
         set(v) = sp.edit().putString("review_mode", v).apply()
+
+    /** 애매한 사진도 AI 추정대로 자동 이동 (철학: 자동화 우선) */
+    var autoUnsure: Boolean
+        get() = b("auto_unsure", true)
+        set(v) = setB("auto_unsure", v)
+
+    /** v1.1 폴더 구조로 이사 완료 여부 */
+    var migratedV2: Boolean
+        get() = b("migrated_v2", false)
+        set(v) = setB("migrated_v2", v)
+
+    var migratedCount: Int
+        get() = sp.getInt("migrated_count", 0)
+        set(v) = sp.edit().putInt("migrated_count", v).apply()
 }

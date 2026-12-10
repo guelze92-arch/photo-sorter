@@ -1,6 +1,7 @@
 package com.photosorter.app
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -110,12 +111,13 @@ fun StatsCard(list: List<MoveRecord>, corr: List<Correction>) {
 
 @Composable
 fun HistoryRow(rec: MoveRecord, onUndo: () -> Unit, onChange: (Target) -> Unit) {
+    val ctx = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumb(rec.dest, Modifier.size(64.dp))
+        Thumb(rec.dest, Modifier.size(64.dp).clickable { Gallery.open(ctx, rec.dest) })
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(Target.labelOf(rec.target), style = MaterialTheme.typography.titleSmall)
@@ -125,7 +127,7 @@ fun HistoryRow(rec: MoveRecord, onUndo: () -> Unit, onChange: (Target) -> Unit) 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "원래: ${File(rec.src).parentFile?.name ?: ""}",
+                "${File(rec.dest).parentFile?.name ?: ""} ← ${File(rec.src).parentFile?.name ?: ""}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -59,7 +59,7 @@ object Backfill {
         val added = MediaStore.MediaColumns.DATE_ADDED
         val data = MediaStore.MediaColumns.DATA
         val where = "($taken >= ? OR ($taken IS NULL AND $added >= ?)) AND (" +
-            "$rp LIKE 'DCIM/Camera/%' OR $rp LIKE 'Download/%' OR $rp LIKE '%KakaoTalk%' OR $rp LIKE 'Pictures/서류/%')"
+            "$rp LIKE 'DCIM/Camera/%' OR $rp LIKE 'Download/%' OR $rp LIKE '%KakaoTalk%' OR $rp LIKE 'Pictures/서류/%' OR $rp LIKE 'Pictures/보관-%')"
         val args = arrayOf(sinceMs.toString(), (sinceMs / 1000).toString())
 
         val rows = mutableListOf<Pair<String, Long>>()

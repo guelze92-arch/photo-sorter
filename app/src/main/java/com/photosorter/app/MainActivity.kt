@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("홈", Icons.Filled.Home),
     REVIEW("검토함", Icons.Filled.CheckCircle),
+    SEARCH("검색", Icons.Filled.Search),
     HISTORY("기록", Icons.AutoMirrored.Filled.List),
     SETTINGS("설정", Icons.Filled.Settings),
 }
@@ -130,6 +132,7 @@ fun Root() {
             when (tab) {
                 Tab.HOME -> HomeScreen(tick, refresh)
                 Tab.REVIEW -> ReviewScreen(tick, refresh)
+                Tab.SEARCH -> SearchScreen(tick)
                 Tab.HISTORY -> HistoryScreen(tick, refresh)
                 Tab.SETTINGS -> SettingsScreen(refresh)
             }
@@ -176,7 +179,31 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
     var showPreview by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("사진 정리반", "새 사진을 인물 · 서류 · 의료서류로 자동 정리해요")
+        ScreenHeader("사진 정리반", "새 사진을 추억 · 보관 앨범으로 자동 정리해요")
+
+        SectionCard {
+            Text("오늘 정리한 사진", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(12.dp))
+            Row {
+                StatBox("인물", today.person, Modifier.weight(1f))
+                StatBox("일상", today.daily, Modifier.weight(1f))
+                StatBox("보관", today.doc - today.medical, Modifier.weight(1f))
+                StatBox("의료", today.medical, Modifier.weight(1f))
+            }
+            if (today.review > 0) {
+                Text(
+                    "검토 대기 ${today.review}장",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
+        MigrationCard()
+        NewFoldersCard(tick, refresh)
+        BestCard(tick)
+
 
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,10 +233,10 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 val person = pending.count { it.target == Target.PERSON.name }
-                val receipt = pending.count { it.target == Target.RECEIPT.name }
                 val medical = pending.count { it.target == Target.MEDICAL.name }
-                val doc = pending.size - person - medical
-                Text("인물 ${person}장 · 서류 ${doc}장 (영수증 ${receipt}장) · 의료 ${medical}장", style = MaterialTheme.typography.titleSmall)
+                val archive = pending.count { Target.from(it.target)?.archive == true } - medical
+                val memory = pending.size - person - archive - medical
+                Text("인물 ${person}장 · 일상 등 ${memory}장 · 보관 ${archive}장 · 의료 ${medical}장", style = MaterialTheme.typography.titleSmall)
                 if (pending.isNotEmpty()) {
                     TextButton(onClick = { showPreview = !showPreview }) {
                         Text(if (showPreview) "결과 접기" else "결과 보기")
@@ -232,20 +259,6 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
                 ) { Text("확인했어요 · 적용하고 자동 이동 시작") }
             }
         }
-
-        SectionCard {
-            Text("오늘", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(12.dp))
-            Row {
-                StatBox("인물", today.person, Modifier.weight(1f))
-                StatBox("서류", today.doc - today.medical, Modifier.weight(1f))
-                StatBox("의료", today.medical, Modifier.weight(1f))
-                StatBox("검토 대기", today.review, Modifier.weight(1f))
-            }
-        }
-
-        MedicalSyncCard(tick)
-        BackfillCard(tick, refresh)
 
         OutlinedButton(
             onClick = {
@@ -272,6 +285,9 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 24.dp),
         )
+        Spacer(Modifier.height(8.dp))
+        MedicalSyncCard(tick)
+        BackfillCard(tick, refresh)
         Spacer(Modifier.height(24.dp))
     }
 }

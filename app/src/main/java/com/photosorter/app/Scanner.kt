@@ -23,6 +23,7 @@ object Scanner {
     @Suppress("DEPRECATION")
     private suspend fun doRun(ctx: Context, manual: Boolean): Int {
         if (!Environment.isExternalStorageManager()) return 0
+        if (!Prefs.migratedV2) Migrator.run(ctx)
         val nowSec = System.currentTimeMillis() / 1000
         Prefs.lastRun = System.currentTimeMillis()
 
@@ -62,11 +63,12 @@ object Scanner {
         if (rows.isEmpty()) return 0
 
         val ignore = Store.ignored()
+        val rules = Store.rules()
         var n = 0
         Classifier().use { cl ->
             for ((path, addedAt) in rows) {
                 if (path !in ignore && File(path).exists()) {
-                    val r = cl.classify(path, Prefs.sensitivity)
+                    val r = cl.classify(path, Prefs.sensitivity, rules)
                     if (r != null) {
                         handle(ctx, path, r)
                         n++
@@ -81,13 +83,15 @@ object Scanner {
     private fun handle(ctx: Context, path: String, r: Classification) {
         val now = System.currentTimeMillis()
         val t = r.target
-        when (r.verdict) {
-            Verdict.SURE -> if (t != null) {
-                if (Prefs.previewMode) Store.addPending(PendingItem(path, t.name, now))
-                else Actions.move(ctx, path, t, auto = true)
-            }
-            Verdict.UNSURE -> Store.addReview(ReviewItem(path, t?.name ?: "", r.receipt, now))
-            Verdict.OTHER -> Unit // 기타: 원래 폴더에 그대로
+        // 색인은 원래 경로로 넣고, 옮겨지면 Store.remap 이 따라간다
+        if (t != null && t.archive) Store.putOcr(path, r.text)
+        if (t == Target.PERSON && r.best != null) Store.putBest(BestShot(path, r.best, Actions.takenTime(ctx, path)))
+        val sure = r.verdict == Verdict.SURE || (r.verdict == Verdict.UNSURE && Prefs.autoUnsure)
+        when {
+            t == null || r.verdict == Verdict.OTHER -> Unit
+            sure && Prefs.previewMode -> Store.addPending(PendingItem(path, t.name, now))
+            sure -> Actions.move(ctx, path, t, auto = true)
+            else -> Store.addReview(ReviewItem(path, t.name, r.receipt, now))
         }
     }
 }

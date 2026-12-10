@@ -1,6 +1,7 @@
 package com.photosorter.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,13 +11,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -66,21 +75,54 @@ fun SettingsScreen(refresh: () -> Unit) {
                 refresh()
             }
             ToggleRow("하루 요약 알림", "밤 9시 이후 하루 1번", Prefs.notify) { Prefs.notify = it }
+            ToggleRow("자동화 우선", "애매한 사진도 AI 추정대로 옮겨요 (기록에서 되돌리기 가능)", Prefs.autoUnsure) {
+                Prefs.autoUnsure = it
+            }
         }
 
+        RulesCard()
+
         SectionCard {
-            Text("저장 위치", style = MaterialTheme.typography.titleMedium)
+            Text("앨범 구조", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "인물 → Pictures/인물\n서류 → Pictures/서류/문서\n영수증 → Pictures/서류/영수증\n기타 → 원래 폴더에 그대로",
+                "추억-인물-2026-12 (월별)\n추억-일상 · 추억-음식 · 추억-풍경 · 추억-반려동물\n" +
+                    "보관-영수증-2026-12 (월별)\n보관-문서 · 보관-필기 · 보관-안내 · 보관-화면촬영\n" +
+                    "보관-명함 · 보관-레시피 · 보관-신분\n의료서류 (보험 청구 연동, 그대로 유지)",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "구글 포토 백업: 위 폴더들도 '기기 폴더 백업'을 켜주세요.",
+                "스크린샷은 그대로 둬요. 모든 앨범은 Pictures 폴더 안에 있어요.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { Gallery.openApp(ctx) }) { Text("갤러리 열기") }
+        }
+
+        SectionCard {
+            Text("갤러리에서 '보관' 접어두기", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "1. 갤러리 → 앨범 탭\n2. 보관- 앨범 하나를 길게 눌러 선택\n3. 나머지 보관- 앨범도 함께 선택\n" +
+                    "4. 아래 메뉴에서 '그룹 만들기'(또는 ⋮ → 그룹) → 이름: 보관\n" +
+                    "같은 방법으로 '추억' 그룹도 만들 수 있어요. 메뉴 이름은 One UI 버전마다 조금 달라요.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "구글 포토 백업: 새 앨범이 생기면 홈에서 알려드려요. '기기 폴더 백업'을 켜주세요.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
             )
+            if (Prefs.migratedCount > 0) {
+                Text(
+                    "예전 폴더에서 새 구조로 옮긴 사진: ${Prefs.migratedCount}장",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         SectionCard {
@@ -92,5 +134,58 @@ fun SettingsScreen(refresh: () -> Unit) {
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** 내 분류 규칙: 글자에 키워드가 있으면 지정한 앨범으로 */
+@Composable
+fun RulesCard() {
+    var rules by remember { mutableStateOf(Store.rules()) }
+    var keyword by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf(Target.NOTICE) }
+    var menu by remember { mutableStateOf(false) }
+
+    SectionCard {
+        Text("내 분류 규칙", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "사진 속 글자에 키워드가 있으면 그 앨범으로 보내요. 의료서류 판정보다 먼저 적용돼요. (얼굴이 크게 나온 사진은 인물 우선)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        rules.forEach { r ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("'${r.keyword}' → ${Target.labelOf(r.target)}", modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    rules = rules - r
+                    Store.saveRules(rules)
+                }) { Text("삭제") }
+            }
+        }
+        OutlinedTextField(
+            value = keyword,
+            onValueChange = { keyword = it },
+            singleLine = true,
+            label = { Text("키워드 (예: 어린이집)") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                TextButton(onClick = { menu = true }) { Text("→ ${target.label} ▾") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    Target.entries.filter { it != Target.PERSON }.forEach { t ->
+                        DropdownMenuItem(text = { Text(t.label) }, onClick = { target = t; menu = false })
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    rules = rules + Rule(keyword.trim(), target.name)
+                    Store.saveRules(rules)
+                    keyword = ""
+                },
+                enabled = keyword.isNotBlank(),
+            ) { Text("추가") }
+        }
     }
 }

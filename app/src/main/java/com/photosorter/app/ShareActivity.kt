@@ -13,6 +13,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -65,7 +68,10 @@ class ShareActivity : ComponentActivity() {
                         when {
                             !hasAll -> Text("사진 정리반 앱을 열어 '모든 파일 접근' 권한을 먼저 허용해주세요.")
                             paths.isEmpty() -> Text("이 앱에서 공유한 사진은 위치를 알 수 없어요. 갤러리 앱에서 공유해주세요.")
-                            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            else -> Column(
+                                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 Target.entries.forEach { t ->
                                     Button(onClick = { go(t) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                         Text(t.label)

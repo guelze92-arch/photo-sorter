@@ -3,19 +3,45 @@ package com.photosorter.app
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
+import android.provider.MediaStore
 import java.io.File
 import java.util.UUID
 
 /** 실제 파일 이동과 기록. '모든 파일 접근' 권한으로 팝업 없이 동작한다. */
 object Actions {
 
-    fun dirFor(t: Target): File = File(Environment.getExternalStorageDirectory(), t.rel)
+    /** 촬영 시각에 맞는 폴더 (월별·연도별 폴더 포함) */
+    fun dirFor(t: Target, takenMs: Long = System.currentTimeMillis()): File =
+        File(Environment.getExternalStorageDirectory(), t.relFor(takenMs))
+
+    /** 촬영 시각: 갤러리 DB 의 DATE_TAKEN, 없으면 파일 수정 시각 */
+    @Suppress("DEPRECATION")
+    fun takenTime(ctx: Context, path: String): Long {
+        try {
+            ctx.contentResolver.query(
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                arrayOf(MediaStore.MediaColumns.DATE_TAKEN),
+                "${MediaStore.MediaColumns.DATA}=?", arrayOf(path), null,
+            )?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) {
+                    val t = c.getLong(0)
+                    if (t > 0) return t
+                }
+            }
+        } catch (e: Exception) {
+            // 파일 시각으로
+        }
+        val lm = File(path).lastModified()
+        return if (lm > 0) lm else System.currentTimeMillis()
+    }
 
     /** 파일을 dir로 옮기고 새 경로를 돌려준다. 같은 이름이 있으면 _1, _2 를 붙인다. */
     fun moveFile(ctx: Context, srcPath: String, dir: File): String? {
         val src = File(srcPath)
         if (!src.exists()) return null
-        if (!dir.exists() && !dir.mkdirs()) return null
+        val isNew = !dir.exists()
+        if (isNew && !dir.mkdirs()) return null
+        if (isNew && dir.absolutePath.contains("/Pictures/")) Store.addNewFolder(dir.name)
         var dest = File(dir, src.name)
         var i = 1
         while (dest.exists()) {
@@ -31,6 +57,7 @@ object Actions {
         if (!ok) return null
         // 옛 경로는 갤러리에서 지우고, 새 경로는 등록
         MediaScannerConnection.scanFile(ctx, arrayOf(src.absolutePath, dest.absolutePath), null, null)
+        Store.remap(src.absolutePath, dest.absolutePath)
         return dest.absolutePath
     }
 
@@ -39,7 +66,7 @@ object Actions {
     }
 
     fun move(ctx: Context, path: String, t: Target, auto: Boolean): Boolean {
-        val dest = moveFile(ctx, path, dirFor(t)) ?: return false
+        val dest = moveFile(ctx, path, dirFor(t, takenTime(ctx, path))) ?: return false
         record(path, dest, t, auto)
         return true
     }
@@ -74,11 +101,23 @@ object Actions {
         Store.removeReview(item.path)
     }
 
-    fun targetFor(item: ReviewItem, kind: String): Target? = when (kind) {
-        "PERSON" -> Target.PERSON
-        "DOC" -> if (item.receipt) Target.RECEIPT else Target.DOC
-        "MEDICAL" -> Target.MEDICAL
-        else -> null
+    /** 검토함 선택 → 목적지. kind 는 PERSON/DOC/MEDICAL/OTHER 또는 Target 이름. */
+    fun targetFor(item: ReviewItem, kind: String): Target? {
+        Target.from(kind)?.let { if (kind != "PERSON" && kind != "DOC" && kind != "MEDICAL") return it }
+        return when (kind) {
+            "PERSON" -> Target.PERSON
+            "DOC" -> {
+                val lean = Target.from(item.leaning)
+                when {
+                    lean != null && lean.archive && lean != Target.MEDICAL -> lean
+                    item.receipt -> Target.RECEIPT
+                    else -> Target.DOC
+                }
+            }
+            "MEDICAL" -> Target.MEDICAL
+            "OTHER" -> Target.DAILY // 기타 → 추억-일상
+            else -> null
+        }
     }
 
     /** 원래 폴더로 되돌린다. 되돌린 사진은 다시 자동 정리하지 않는다. */
@@ -96,7 +135,7 @@ object Actions {
     /** 다른 분류 폴더로 바꾼다. */
     fun change(ctx: Context, rec: MoveRecord, t: Target): Boolean {
         if (t.name == rec.target) return true
-        val p = moveFile(ctx, rec.dest, dirFor(t)) ?: return false
+        val p = moveFile(ctx, rec.dest, dirFor(t, takenTime(ctx, rec.dest))) ?: return false
         Store.updateHistory(rec.copy(dest = p, target = t.name))
         if (rec.auto) {
             Store.addCorrection(Correction(Target.labelOf(rec.target), t.label, true, System.currentTimeMillis()))

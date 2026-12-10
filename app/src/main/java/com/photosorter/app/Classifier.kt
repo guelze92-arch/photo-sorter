@@ -2,9 +2,14 @@ package com.photosorter.app
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import kotlinx.coroutines.tasks.await
@@ -19,26 +24,35 @@ data class Classification(
     val faces: Int,
     val chars: Int,
     val textArea: Float,
+    val text: String = "",     // 서류 글자 검색용
+    val best: Float? = null,   // 인물 사진 베스트 점수 (0~1)
 )
 
 /**
  * 분류 규칙 (모두 기기 안에서 처리)
- * 1) 얼굴이 있으면 인물 우선. 얼굴이 기준보다 작으면 검토함.
- * 2) 얼굴이 없고 글자가 충분히 많고 넓게 퍼져 있으면 서류.
- *    영수증 키워드가 2개 이상이면 서류/영수증.
- * 3) 기준의 절반 이상이면 검토함, 그보다 적으면 기타(그대로 둠).
+ * 1) 얼굴이 기준 이상이면 추억-인물 (인물 우선). 웃음·눈뜸·선명도로 베스트 점수.
+ * 2) 내 키워드 규칙 → 의료서류 → 작은 얼굴(인물 쪽 애매) 순서.
+ * 3) 글자가 많으면 보관-*: 신분 > 화면촬영 > 영수증 > 명함 > 레시피 > 안내(QR 포함) > 필기 > 문서
+ * 4) 글자가 적으면 추억-*: 반려동물 / 음식 / 풍경 / 일상 (사물 인식)
  * 민감도(1~5)가 높을수록 기준이 낮아져 과감하게 분류한다.
  */
 class Classifier : AutoCloseable {
     private val faceDetector = FaceDetection.getClient(
         FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
             .setMinFaceSize(0.05f)
             .build()
     )
     private val textRecognizer = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+    private val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
+    private val barcode = BarcodeScanning.getClient(
+        BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_AZTEC, Barcode.FORMAT_PDF417)
+            .build()
+    )
 
-    suspend fun classify(path: String, sensitivity: Int): Classification? {
+    suspend fun classify(path: String, sensitivity: Int, rules: List<Rule> = emptyList()): Classification? {
         val bmp = loadBitmap(path) ?: return null
         try {
             val s = sensitivity.coerceIn(1, 5) - 1
@@ -50,41 +64,76 @@ class Classifier : AutoCloseable {
                 it.boundingBox.width().toFloat() * it.boundingBox.height().toFloat() / area
             } ?: 0f
             if (faces.isNotEmpty() && maxFace >= FACE_SURE[s]) {
-                return Classification(Verdict.SURE, Target.PERSON, false, faces.size, 0, 0f)
+                val smile = faces.mapNotNull { it.smilingProbability }.average().orZero()
+                val eyes = faces.flatMap { listOfNotNull(it.leftEyeOpenProbability, it.rightEyeOpenProbability) }
+                    .average().orZero(0.5)
+                val sharp = sharpness(bmp)
+                val best = (0.4 * smile + 0.3 * eyes + 0.3 * sharp).toFloat()
+                return Classification(Verdict.SURE, Target.PERSON, false, faces.size, 0, 0f, best = best)
             }
 
-            val text = textRecognizer.process(image).await()
-            val chars = text.text.count { !it.isWhitespace() }
+            val ocr = textRecognizer.process(image).await()
+            val raw = ocr.text
+            val chars = raw.count { !it.isWhitespace() }
             var boxArea = 0f
-            for (block in text.textBlocks) {
+            for (block in ocr.textBlocks) {
                 val r = block.boundingBox ?: continue
                 boxArea += r.width().toFloat() * r.height().toFloat()
             }
             val textArea = (boxArea / area).coerceAtMost(1f)
-            val hits = RECEIPT_WORDS.count { text.text.contains(it, ignoreCase = true) }
-            val receipt = hits >= 2
-            val docTarget = if (receipt) Target.RECEIPT else Target.DOC
+            val receipt = RECEIPT_WORDS.count { raw.contains(it, ignoreCase = true) } >= 2
+            val keepText = raw.take(3000)
 
-            // 의료서류: 병원·약국 서류 단어 점수가 높으면 인물/서류보다 우선
-            val med = medicalScore(text.text)
-            if (med >= MED_SURE) {
-                return Classification(Verdict.SURE, Target.MEDICAL, receipt, faces.size, chars, textArea)
-            }
-            if (med >= MED_UNSURE && chars >= CHAR_T[s] / 2) {
-                return Classification(Verdict.UNSURE, Target.MEDICAL, receipt, faces.size, chars, textArea)
+            fun make(v: Verdict, t: Target?) =
+                Classification(v, t, receipt, faces.size, chars, textArea, text = keepText)
+
+            // 내 키워드 규칙 (글자가 조금이라도 있을 때)
+            if (chars > 0) {
+                val flat = raw.replace(Regex("\\s"), "")
+                for (rule in rules) {
+                    val k = rule.keyword.replace(Regex("\\s"), "")
+                    if (k.isNotEmpty() && flat.contains(k, ignoreCase = true)) {
+                        Target.from(rule.target)?.let { return make(Verdict.SURE, it) }
+                    }
+                }
             }
 
-            if (faces.isNotEmpty()) {
-                return Classification(Verdict.UNSURE, Target.PERSON, receipt, faces.size, chars, textArea)
+            // 의료서류: 보험 청구 연동 — 기존 규칙 그대로
+            val med = medicalScore(raw)
+            if (med >= MED_SURE) return make(Verdict.SURE, Target.MEDICAL)
+            if (med >= MED_UNSURE && chars >= CHAR_T[s] / 2) return make(Verdict.UNSURE, Target.MEDICAL)
+
+            // 작은 얼굴: 인물 쪽으로 애매
+            if (faces.isNotEmpty()) return make(Verdict.UNSURE, Target.PERSON)
+
+            val labels = labeler.process(image).await().map { it.text to it.confidence }
+            val codes = runCatching { barcode.process(image).await() }.getOrDefault(emptyList())
+
+            val isDoc = chars >= CHAR_T[s] && textArea >= AREA_T[s]
+            val maybeDoc = chars >= CHAR_T[s] / 2 && textArea >= AREA_T[s] / 2
+            if (isDoc || maybeDoc || codes.isNotEmpty()) {
+                val sub = docType(raw, labels, receipt, codes.isNotEmpty())
+                return make(if (isDoc || codes.isNotEmpty()) Verdict.SURE else Verdict.UNSURE, sub)
             }
-            return when {
-                chars >= CHAR_T[s] && textArea >= AREA_T[s] ->
-                    Classification(Verdict.SURE, docTarget, receipt, 0, chars, textArea)
-                chars >= CHAR_T[s] / 2 && textArea >= AREA_T[s] / 2 ->
-                    Classification(Verdict.UNSURE, docTarget, receipt, 0, chars, textArea)
-                else ->
-                    Classification(Verdict.OTHER, null, receipt, 0, chars, textArea)
-            }
+            return make(Verdict.SURE, memoryType(labels))
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    /** 서류 종류만 다시 판정 (구조 이사용). 얼굴 검사 생략. */
+    suspend fun docOnly(path: String): Pair<Target, String> {
+        val bmp = loadBitmap(path) ?: return Target.DOC to ""
+        return try {
+            val image = InputImage.fromBitmap(bmp, 0)
+            val raw = textRecognizer.process(image).await().text
+            if (medicalScore(raw) >= MED_SURE) return Target.MEDICAL to raw.take(3000)
+            val labels = labeler.process(image).await().map { it.text to it.confidence }
+            val codes = runCatching { barcode.process(image).await() }.getOrDefault(emptyList())
+            val receipt = RECEIPT_WORDS.count { raw.contains(it, ignoreCase = true) } >= 2
+            docType(raw, labels, receipt, codes.isNotEmpty()) to raw.take(3000)
+        } catch (e: Exception) {
+            Target.DOC to ""
         } finally {
             bmp.recycle()
         }
@@ -106,6 +155,8 @@ class Classifier : AutoCloseable {
     override fun close() {
         faceDetector.close()
         textRecognizer.close()
+        labeler.close()
+        barcode.close()
     }
 
     companion object {
@@ -118,6 +169,70 @@ class Classifier : AutoCloseable {
             "영수증", "합계", "결제", "승인", "카드", "부가세", "과세", "금액",
             "가맹점", "거래일시", "사업자", "TOTAL", "VAT",
         )
+
+        // ---- 서류 종류 ----
+        private val ID_WORDS = listOf("주민등록증", "운전면허", "여권", "PASSPORT", "외국인등록", "신분증", "학생증", "사원증")
+        private val ID_NUM = Regex("\\d{6}\\s?-\\s?[1-4]\\d{6}")
+        private val CARD_NUM = Regex("\\d{4}[- ]\\d{4}[- ]\\d{4}[- ]\\d{4}")
+        private val PHONE = Regex("0\\d{1,2}[-. ]\\d{3,4}[-. ]\\d{4}")
+        private val EMAIL = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+        private val CARD_HINT = listOf("Tel", "TEL", "T.", "M.", "E.", "Mobile", "대표", "팀장", "과장", "부장", "이사", "주임", "대리")
+        private val RECIPE_WORDS = listOf("재료", "조리", "큰술", "작은술", "레시피", "분량", "인분", "메뉴", "볶", "끓", "양념", "MENU")
+        private val NOTICE_WORDS = listOf(
+            "일시", "장소", "안내", "공지", "행사", "초대", "예약", "티켓", "입장", "좌석", "신청", "접수",
+            "마감", "일정", "가정통신문", "어린이집", "유치원", "알림장", "예방접종", "공연", "출발", "도착",
+        )
+        private val DATE_PAT = Regex("(\\d{1,2}\\s?월\\s?\\d{1,2}\\s?일)|(\\d{4}[./-]\\d{1,2}[./-]\\d{1,2})")
+        private val TIME_PAT = Regex("\\d{1,2}:\\d{2}")
+        private val SCREEN_LABELS = setOf("Monitor", "Screen", "Computer", "Television", "Laptop", "Display device", "Computer monitor")
+        private val NOTE_LABELS = setOf("Whiteboard", "Blackboard", "Book", "Handwriting", "Notebook", "Chalk", "Paper")
+
+        // ---- 추억 종류 (ML Kit 기본 사물 라벨) ----
+        private val PET_LABELS = setOf("Dog", "Cat", "Pet", "Bird", "Rabbit", "Hamster", "Fish")
+        private val FOOD_LABELS = setOf(
+            "Food", "Cuisine", "Dish", "Meal", "Dessert", "Cake", "Bread", "Fruit", "Vegetable", "Pizza",
+            "Noodle", "Soup", "Sushi", "Coffee", "Drink", "Cookie", "Pasta", "Hamburger", "Salad", "Rice",
+        )
+        private val SCENERY_LABELS = setOf(
+            "Sky", "Mountain", "Beach", "Sea", "Lake", "River", "Sunset", "Cloud", "Waterfall", "Forest",
+            "Snow", "Field", "Landscape", "Ocean", "Cliff", "Park", "Garden", "Flower",
+        )
+
+        private fun has(labels: List<Pair<String, Float>>, set: Set<String>, min: Float) =
+            labels.filter { it.first in set && it.second >= min }.maxOfOrNull { it.second } ?: 0f
+
+        fun docType(raw: String, labels: List<Pair<String, Float>>, receipt: Boolean, hasCode: Boolean): Target {
+            val flat = raw.replace(Regex("\\s"), "")
+            if (ID_NUM.containsMatchIn(raw) || ID_WORDS.any { flat.contains(it, ignoreCase = true) } ||
+                (CARD_NUM.containsMatchIn(raw) && !receipt)
+            ) return Target.ID
+            if (has(labels, SCREEN_LABELS, 0.6f) > 0f) return Target.SCREEN
+            if (receipt) return Target.RECEIPT
+            val chars = flat.length
+            if (chars in 1..250 && PHONE.containsMatchIn(raw) &&
+                (EMAIL.containsMatchIn(raw) || CARD_HINT.any { raw.contains(it) })
+            ) return Target.CARD
+            if (RECIPE_WORDS.count { flat.contains(it, ignoreCase = true) } >= 2) return Target.RECIPE
+            var notice = NOTICE_WORDS.count { flat.contains(it) }
+            if (DATE_PAT.containsMatchIn(raw)) notice++
+            if (TIME_PAT.containsMatchIn(raw)) notice++
+            if (hasCode || notice >= 3) return Target.NOTICE
+            if (has(labels, NOTE_LABELS - "Paper", 0.6f) > 0f) return Target.NOTE
+            return Target.DOC
+        }
+
+        fun memoryType(labels: List<Pair<String, Float>>): Target {
+            val pet = has(labels, PET_LABELS, 0.7f)
+            val food = has(labels, FOOD_LABELS, 0.7f)
+            val scenery = has(labels, SCENERY_LABELS, 0.7f)
+            val top = maxOf(pet, food, scenery)
+            return when {
+                top <= 0f -> Target.DAILY
+                top == pet -> Target.PET
+                top == food -> Target.FOOD
+                else -> Target.SCENERY
+            }
+        }
 
         const val MED_SURE = 4
         const val MED_UNSURE = 2
@@ -139,6 +254,34 @@ class Classifier : AutoCloseable {
             var score = MED_STRONG.count { t.contains(it) } * 2 + MED_WEAK.count { t.contains(it) }
             if (KCD.containsMatchIn(raw)) score += 2
             return score
+        }
+
+        private fun Double.orZero(def: Double = 0.0): Double = if (isNaN()) def else this
+
+        /** 선명도 0~1: 축소 흑백 이미지의 라플라시안 분산 */
+        fun sharpness(src: Bitmap): Double {
+            val w = 256
+            val h = (src.height * w / src.width.toFloat()).toInt().coerceAtLeast(8)
+            val small = Bitmap.createScaledBitmap(src, w, h, true)
+            val px = IntArray(w * h)
+            small.getPixels(px, 0, w, 0, 0, w, h)
+            if (small != src) small.recycle()
+            val g = DoubleArray(px.size) { i ->
+                val c = px[i]
+                0.299 * ((c shr 16) and 0xFF) + 0.587 * ((c shr 8) and 0xFF) + 0.114 * (c and 0xFF)
+            }
+            var sum = 0.0
+            var sq = 0.0
+            var n = 0
+            for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                val i = y * w + x
+                val lap = g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4 * g[i]
+                sum += lap; sq += lap * lap; n++
+            }
+            if (n == 0) return 0.0
+            val mean = sum / n
+            val variance = sq / n - mean * mean
+            return variance / (variance + 300.0)
         }
 
         fun loadBitmap(path: String, maxSide: Int = 1280): Bitmap? = try {

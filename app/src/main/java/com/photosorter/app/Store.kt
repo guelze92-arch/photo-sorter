@@ -127,7 +127,8 @@ object Store {
     }
 
     // ---------- 오늘 통계 ----------
-    data class Today(val person: Int, val doc: Int, val review: Int, val medical: Int = 0)
+    /** person=추억-인물, daily=다른 추억, doc=보관 전체(의료 포함), medical=의료서류 */
+    data class Today(val person: Int, val doc: Int, val review: Int, val medical: Int = 0, val daily: Int = 0)
 
     fun today(): Today {
         val cal = Calendar.getInstance().apply {
@@ -138,9 +139,10 @@ object Store {
         val h = history().filter { it.time >= start }
         return Today(
             person = h.count { it.target == Target.PERSON.name },
-            doc = h.count { it.target != Target.PERSON.name },
+            doc = h.count { Target.from(it.target)?.archive == true },
             review = review().size,
             medical = h.count { it.target == Target.MEDICAL.name },
+            daily = h.count { val t = Target.from(it.target); t != null && !t.archive && t != Target.PERSON },
         )
     }
 
@@ -176,4 +178,90 @@ object Store {
         write("bf_scanned.json", JSONArray())
         write("bf_found.json", JSONArray())
     }
+
+    // ---------- 서류 글자 색인 (앱 안 검색) / 베스트 점수 ----------
+    // 경로가 바뀌면 remap 으로 따라간다. 메모리에 두고 파일에 저장한다.
+    private var ocrCache: MutableMap<String, String>? = null
+    private var bestCache: MutableMap<String, BestShot>? = null
+    @Volatile var deferWrites = false
+    private var dirty = false
+
+    private fun ocrMap(): MutableMap<String, String> {
+        ocrCache?.let { return it }
+        val m = mutableMapOf<String, String>()
+        read("ocr.json").objs { m[it.getString("p")] = it.getString("t") }
+        ocrCache = m
+        return m
+    }
+
+    private fun bestMap(): MutableMap<String, BestShot> {
+        bestCache?.let { return it }
+        val m = mutableMapOf<String, BestShot>()
+        read("best.json").objs {
+            val b = BestShot(it.getString("p"), it.getDouble("s").toFloat(), it.getLong("t"))
+            m[b.path] = b
+        }
+        bestCache = m
+        return m
+    }
+
+    private fun persist() {
+        if (deferWrites) { dirty = true; return }
+        ocrCache?.let { m ->
+            save("ocr.json", m.entries.toList()) { JSONObject().put("p", it.key).put("t", it.value) }
+        }
+        bestCache?.let { m ->
+            val cut = System.currentTimeMillis() - 60 * DAY
+            m.values.removeAll { it.taken < cut }
+            save("best.json", m.values.toList()) { JSONObject().put("p", it.path).put("s", it.score.toDouble()).put("t", it.taken) }
+        }
+        dirty = false
+    }
+
+    fun flush() = synchronized(lock) { if (dirty) { val d = deferWrites; deferWrites = false; persist(); deferWrites = d } }
+
+    fun putOcr(path: String, text: String) = synchronized(lock) {
+        if (text.isBlank()) return@synchronized
+        ocrMap()[path] = text
+        persist()
+    }
+
+    fun ocrAll(): Map<String, String> = synchronized(lock) { ocrMap().toMap() }
+
+    fun putBest(b: BestShot) = synchronized(lock) {
+        bestMap()[b.path] = b
+        persist()
+    }
+
+    fun bestAll(): List<BestShot> = synchronized(lock) { bestMap().values.toList() }
+
+    /** 파일이 옮겨졌을 때 색인 경로를 바꾼다. */
+    fun remap(old: String, new: String) = synchronized(lock) {
+        var changed = false
+        ocrMap().remove(old)?.let { ocrMap()[new] = it; changed = true }
+        bestMap().remove(old)?.let { bestMap()[new] = it.copy(path = new); changed = true }
+        if (changed) persist()
+    }
+
+    // ---------- 내 분류 규칙 ----------
+    fun rules(): List<Rule> = synchronized(lock) {
+        read("rules.json").objs { Rule(it.getString("k"), it.getString("t")) }
+    }
+
+    fun saveRules(list: List<Rule>) = synchronized(lock) {
+        save("rules.json", list) { JSONObject().put("k", it.keyword).put("t", it.target) }
+    }
+
+    // ---------- 새로 생긴 앨범 (백업 켜기 안내) ----------
+    fun newFolders(): List<String> = synchronized(lock) {
+        val arr = read("new_folders.json")
+        (0 until arr.length()).map { arr.getString(it) }
+    }
+
+    fun addNewFolder(name: String) = synchronized(lock) {
+        val list = newFolders()
+        if (name !in list) write("new_folders.json", JSONArray(list + name))
+    }
+
+    fun clearNewFolders() = synchronized(lock) { write("new_folders.json", JSONArray()) }
 }
