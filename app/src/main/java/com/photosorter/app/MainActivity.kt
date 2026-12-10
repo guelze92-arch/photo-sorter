@@ -251,9 +251,14 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
             onClick = {
                 scope.launch {
                     running = true
-                    val n = Scanner.run(ctx)
+                    val n = Scanner.run(ctx, manual = true)
                     running = false
-                    Toast.makeText(ctx, if (n == 0) "새로 정리할 사진이 없어요" else "${n}장 확인했어요", Toast.LENGTH_SHORT).show()
+                    val msg = when {
+                        n == 0 -> "새로 정리할 사진이 없어요"
+                        Prefs.previewMode -> "${n}장 확인했어요 · 미리보기 결과와 검토함에 담았어요"
+                        else -> "${n}장 확인하고 정리했어요"
+                    }
+                    Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
                     refresh()
                 }
             },
@@ -262,7 +267,7 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
         ) { Text(if (running) "확인 중…" else "지금 확인하기") }
 
         Text(
-            (if (lastRun > 0) "마지막 확인 ${fmtTime(lastRun)} · " else "") + "촬영 후 10분 지난 사진부터 정리해요",
+            (if (lastRun > 0) "마지막 확인 ${fmtTime(lastRun)} · " else "") + "자동 정리는 촬영 10분 뒤부터, 이 버튼은 바로 정리해요",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 24.dp),

@@ -15,20 +15,24 @@ object Scanner {
     private const val DELAY_SEC = 600L // 촬영 10분 뒤부터 처리
     private const val MAX_PER_RUN = 150
 
-    suspend fun run(ctx: Context): Int = mutex.withLock {
-        withContext(Dispatchers.IO) { doRun(ctx) }
+    /** manual=true: '지금 확인하기' 버튼. 10분 대기 없이 방금 찍은 사진도 바로 처리한다. */
+    suspend fun run(ctx: Context, manual: Boolean = false): Int = mutex.withLock {
+        withContext(Dispatchers.IO) { doRun(ctx, manual) }
     }
 
     @Suppress("DEPRECATION")
-    private suspend fun doRun(ctx: Context): Int {
+    private suspend fun doRun(ctx: Context, manual: Boolean): Int {
         if (!Environment.isExternalStorageManager()) return 0
         val nowSec = System.currentTimeMillis() / 1000
         Prefs.lastRun = System.currentTimeMillis()
 
         // 첫 실행: 기존 사진은 건드리지 않고 지금부터 찍는 사진만
+        // 첫 실행: 앱 설치 이후에 찍은 사진부터 (그 전 사진은 건드리지 않음)
         if (Prefs.watermark == 0L) {
-            Prefs.watermark = nowSec
-            return 0
+            val installed = runCatching {
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0).firstInstallTime / 1000
+            }.getOrDefault(nowSec)
+            Prefs.watermark = minOf(installed, nowSec)
         }
 
         val rp = MediaStore.MediaColumns.RELATIVE_PATH
@@ -41,7 +45,7 @@ object Scanner {
         val added = MediaStore.MediaColumns.DATE_ADDED
         val data = MediaStore.MediaColumns.DATA
         val selection = "$added > ? AND $added <= ? AND (${clauses.joinToString(" OR ")})"
-        val args = arrayOf(Prefs.watermark.toString(), (nowSec - DELAY_SEC).toString())
+        val args = arrayOf(Prefs.watermark.toString(), (if (manual) nowSec else nowSec - DELAY_SEC).toString())
 
         val rows = mutableListOf<Pair<String, Long>>()
         ctx.contentResolver.query(
