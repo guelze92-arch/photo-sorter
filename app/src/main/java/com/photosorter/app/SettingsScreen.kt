@@ -62,7 +62,7 @@ fun SettingsScreen(refresh: () -> Unit) {
             ToggleRow("카메라", "DCIM/Camera", Prefs.srcCamera) { Prefs.srcCamera = it }
             ToggleRow("다운로드", "Download", Prefs.srcDownload) { Prefs.srcDownload = it }
             ToggleRow("카카오톡 저장", "KakaoTalk 폴더", Prefs.srcKakao) { Prefs.srcKakao = it }
-            ToggleRow("동영상 정리", "인물 영상 → 사진과 같은 추억-인물 앨범 · 충전 중에만 · 촬영 1시간 뒤", Prefs.videoEnabled) {
+            ToggleRow("동영상 정리", "인물 영상 → 사진과 같은 추억_인물 앨범 · 충전 중에만 · 촬영 1시간 뒤", Prefs.videoEnabled) {
                 Prefs.videoEnabled = it
             }
             Text(
@@ -90,10 +90,10 @@ fun SettingsScreen(refresh: () -> Unit) {
             Text("앨범 구조", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Pictures/2026/2026 추억-인물 12월 (월별)\n2026 추억-일상 · 음식 · 풍경 · 반려동물\n" +
-                    "2026 여행-12월 장소 · 2026 기념일-돌 · 2026 행사-…\n" +
-                    "2026 보관-영수증 12월 · 2026 보관-안내\n" +
-                    "Pictures/보관-문서 · 필기 · 화면촬영 · 명함 · 레시피 · 신분 (연도 밖)\n의료서류 (보험 청구 연동, 그대로 유지)",
+                "Pictures/2026/2026_추억_인물_12월 (월별)\n2026_추억_일상 · 음식 · 풍경 · 반려동물\n" +
+                    "2026_여행_12월_장소 · 2027_기념일_돌 · 2026_행사_…\n" +
+                    "2026_보관_영수증_12월 · 2026_보관_안내\n" +
+                    "Pictures/보관_문서 · 필기 · 화면촬영 · 명함 · 레시피 · 신분 (연도 밖)\n의료서류 (보험 청구 연동, 그대로 유지)",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))
@@ -110,7 +110,7 @@ fun SettingsScreen(refresh: () -> Unit) {
             Text("갤러리에서 '보관' 접어두기", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "1. 갤러리 → 앨범 탭\n2. 보관- 앨범 하나를 길게 눌러 선택\n3. 나머지 보관- 앨범도 함께 선택\n" +
+                "1. 갤러리 → 앨범 탭\n2. 보관_ 앨범 하나를 길게 눌러 선택\n3. 나머지 보관_ 앨범도 함께 선택\n" +
                     "4. 아래 메뉴에서 '그룹 만들기'(또는 ⋮ → 그룹) → 이름: 보관\n" +
                     "같은 방법으로 '추억' 그룹도 만들 수 있어요. 메뉴 이름은 One UI 버전마다 조금 달라요.",
                 style = MaterialTheme.typography.bodyMedium,

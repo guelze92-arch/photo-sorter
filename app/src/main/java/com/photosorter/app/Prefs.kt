@@ -110,4 +110,8 @@ object Prefs {
     var notTripPlaces: String
         get() = sp.getString("not_trip", "") ?: ""
         set(v) = sp.edit().putString("not_trip", v).apply()
+
+    var layoutVersion: Int
+        get() = sp.getInt("layout_version", 1)
+        set(v) = sp.edit().putInt("layout_version", v).apply()
 }

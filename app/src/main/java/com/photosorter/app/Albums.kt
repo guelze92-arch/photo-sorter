@@ -58,12 +58,23 @@ data class AlbumConfig(
  */
 object Albums {
     const val REMOTE_URL = "https://raw.githubusercontent.com/guelze92-arch/photo-sorter/main/config/albums.json"
-    const val SHIPPED_VERSION = 1
+    const val SHIPPED_VERSION = 2
     private lateinit var file: File
     @Volatile private var cache: AlbumConfig? = null
 
     fun init(ctx: Context) {
         file = File(ctx.filesDir, "albums.json")
+        // v2(밑줄 이름) 이전에 저장된 설정은 새 기본값으로
+        try {
+            if (file.exists() && JSONObject(file.readText()).optInt("version", 1) < SHIPPED_VERSION) file.delete()
+        } catch (e: Exception) {
+            file.delete()
+        }
+        if (Prefs.layoutVersion < SHIPPED_VERSION) {
+            Prefs.layoutVersion = SHIPPED_VERSION
+            if (Prefs.remoteCfgVersion < SHIPPED_VERSION) Prefs.remoteCfgVersion = SHIPPED_VERSION
+            Prefs.structureChanged = true
+        }
     }
 
     fun defaults(): AlbumConfig = AlbumConfig(
@@ -108,34 +119,38 @@ object Albums {
         val yyyy = SimpleDateFormat("yyyy", Locale.KOREA).format(d)
         val mm = SimpleDateFormat("MM", Locale.KOREA).format(d)
         // 폴더 구분자(/)는 살리고, 각 칸의 금지 문자만 지운다
+        // 장소·이름 안의 띄어쓰기는 밑줄로 (제주 애월 → 제주_애월)
+        fun clean(v: String) = BAD.replace(v, " ").trim().replace(Regex("\\s+"), "_")
         return tpl.split('/').joinToString("/") { seg ->
             seg.replace("{yyyy}", yyyy).replace("{MM}", mm)
-                .replace("{place}", BAD.replace(place, " ")).replace("{name}", BAD.replace(name, " "))
-                .replace(Regex("\\s+"), " ").trim()
+                .replace("{place}", clean(place)).replace("{name}", clean(name))
+                .replace(Regex("\\s+"), " ").replace(Regex("_+"), "_")
+                .trim().trim('_').trim()
         }.replace(Regex("/+"), "/").trim('/')
     }
 
     fun dir(t: Target, takenMs: Long, place: String = "", name: String = ""): File =
         File(Environment.getExternalStorageDirectory(), relFor(t, takenMs, place, name))
 
+    /** 비교용: 하이픈·밑줄·띄어쓰기·가운뎃점 무시 (예전 이름 '추억-인물-2026-12'도 인식) */
+    private fun norm(x: String) = x.replace(Regex("[-_\\s·]"), "")
+
     /** 폴더 이름에서 분류를 거꾸로 알아낸다 (템플릿의 고정 글자로 비교) */
     fun targetOfFolder(folderName: String): Target? {
         if (folderName == "의료서류") return Target.MEDICAL
-        val cfg = get()
-        val legacy = mapOf(
-            "인물" to Target.PERSON, "문서" to Target.DOC, "영수증" to Target.RECEIPT,
-        )
+        val legacy = mapOf("인물" to Target.PERSON, "문서" to Target.DOC, "영수증" to Target.RECEIPT)
         legacy[folderName]?.let { return it }
-        return Target.entries.sortedByDescending { token(cfg, it).length }.firstOrNull { t ->
-            val tok = token(cfg, t)
-            tok.length >= 2 && folderName.contains(tok)
-        }
+        val cfg = get()
+        val f = norm(folderName)
+        return Target.entries.filter { it != Target.MEDICAL }
+            .map { it to token(cfg, it) }
+            .sortedByDescending { it.second.length }
+            .firstOrNull { (_, tok) -> tok.length >= 2 && f.contains(tok) }?.first
     }
 
     private fun token(cfg: AlbumConfig, t: Target): String {
         val leaf = (cfg.templates[t.name] ?: t.rel).substringAfterLast('/')
-        return leaf.replace(Regex("\\{[^}]*\\}"), " ").trim().split(Regex("\\s+"))
-            .maxByOrNull { it.length } ?: ""
+        return leaf.split(Regex("\\{[^}]*\\}")).map { norm(it) }.maxByOrNull { it.length } ?: ""
     }
 
     // ---------- 기념일 ----------
