@@ -75,13 +75,19 @@ fun EventsScreen(tick: Int) {
         }
 
         SectionCard {
-            Text("1년치 분석", style = MaterialTheme.typography.titleMedium)
+            Text("사진 분석", style = MaterialTheme.typography.titleMedium)
             Text(
                 if (Prefs.structureChanged || !Prefs.yearLayoutApplied) "새 앨범 구조(연도·여행)를 적용하려면 먼저 분석하세요."
                 else "구조를 바꾸거나 예전 여행을 다시 찾을 때 돌려요.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            ToggleRow("전체 사진", "끄면 최근 1년만 분석해요", Prefs.analysisAll) { Prefs.analysisAll = it }
+            ToggleRow(
+                "분류 안 된 사진도 AI로 분류",
+                "카메라에 남아 있는 예전 사진까지 인물·일상·보관으로 정리해요. 사진이 많으면 몇 시간 걸려요(충전 권장).",
+                Prefs.analysisClassify,
+            ) { Prefs.analysisClassify = it }
             Spacer(Modifier.height(8.dp))
             Button(onClick = { Events.startAnalysis(ctx) }, enabled = !running && canLoc) {
                 Text(if (running) "진행 중…" else "분석 시작 (사진만 읽고, 옮기지 않아요)")
@@ -107,7 +113,9 @@ fun EventsScreen(tick: Int) {
                 if (p.events.size > 20) Text("외 ${p.events.size - 20}개", style = MaterialTheme.typography.bodySmall)
                 Text("옮길 사진 ${p.moves.size}장 (연도 구조 재정리 포함)", modifier = Modifier.padding(top = 6.dp))
                 Text(
-                    "아직 분류 안 된 카메라 사진 ${p.untouched}장은 그대로 둬요. 의료서류는 옮기지 않아요.",
+                    "카메라에 그대로 둘 사진 ${p.untouched}장 (분류 안 함 또는 AI가 애매하다고 본 사진). " +
+                        "의료서류는 옮기지 않아요 — 예전 의료서류는 홈의 '의료서류 찾기'로 따로 정리해요. " +
+                        "중간에 멈춰도 다시 누르면 이어서 해요.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

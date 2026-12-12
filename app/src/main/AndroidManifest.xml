@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- 앨범 구조 설정 파일(GitHub)만 받아온다. 사진은 보내지 않음 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 전체 사진 분석을 화면을 꺼도 계속하기 위한 진행 알림 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:name=".App"
@@ -52,5 +55,9 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 </manifest>

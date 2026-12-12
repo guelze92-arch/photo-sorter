@@ -114,4 +114,14 @@ object Prefs {
     var layoutVersion: Int
         get() = sp.getInt("layout_version", 1)
         set(v) = sp.edit().putInt("layout_version", v).apply()
+
+    /** 사건 탭 분석 범위: true=전체 사진, false=최근 1년 */
+    var analysisAll: Boolean
+        get() = b("analysis_all", true)
+        set(v) = setB("analysis_all", v)
+
+    /** 분석할 때 아직 분류 안 된 사진도 AI로 분류 */
+    var analysisClassify: Boolean
+        get() = b("analysis_classify", true)
+        set(v) = setB("analysis_classify", v)
 }

@@ -5,7 +5,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +41,6 @@ data class Plan(
 object Events {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private var job: Job? = null
 
     private val _progress = MutableStateFlow("")
     val progress: StateFlow<String> = _progress
@@ -57,46 +55,101 @@ object Events {
 
     // ======================= 1년치 분석 =======================
 
+    /** 분석·적용은 화면을 꺼도 계속되도록 포그라운드 작업(AnalysisWorker)으로 돌린다 */
     fun startAnalysis(ctx: Context) {
-        if (job?.isActive == true) return
-        job = scope.launch {
-            _running.value = true
-            try {
-                mutex.withLock {
-                    val entries = gather(ctx.applicationContext, System.currentTimeMillis() - 365 * DAY)
-                    _plan.value = buildPlan(ctx.applicationContext, entries)
-                    _progress.value = "분석 완료"
-                }
-            } catch (e: Exception) {
-                _progress.value = "분석 실패: ${e.message}"
-            } finally {
-                _running.value = false
-            }
-        }
+        if (_running.value) return
+        _running.value = true
+        _progress.value = "준비 중…"
+        AnalysisWorker.enqueue(ctx, AnalysisWorker.MODE_ANALYZE)
     }
 
     fun startApply(ctx: Context) {
-        val p = _plan.value ?: return
-        if (job?.isActive == true) return
-        job = scope.launch {
-            _running.value = true
-            try {
-                mutex.withLock {
-                    val n = apply(ctx.applicationContext, p, notify = false)
-                    Prefs.structureChanged = false
-                    Prefs.yearLayoutApplied = true
-                    _plan.value = null
-                    _progress.value = "${n}장 정리 완료 · 사건 ${p.events.size}개"
-                }
-            } catch (e: Exception) {
-                _progress.value = "적용 실패: ${e.message}"
-            } finally {
-                _running.value = false
+        if (_plan.value == null || _running.value) return
+        _running.value = true
+        AnalysisWorker.enqueue(ctx, AnalysisWorker.MODE_APPLY)
+    }
+
+    /** 범위: 전체 또는 최근 1년. classify=true 면 아직 분류 안 된 카메라 사진도 AI로 분류한다. */
+    suspend fun analyze(ctx: Context, all: Boolean, classify: Boolean, onProgress: (String) -> Unit = {}) {
+        _running.value = true
+        val sub = progress
+        try {
+            mutex.withLock {
+                val since = if (all) 0L else System.currentTimeMillis() - 365 * DAY
+                var entries = gather(ctx, since)
+                if (classify) entries = classifyUnsorted(ctx, entries)
+                _plan.value = buildPlan(ctx, entries)
+                _progress.value = "분석 완료 · 아래 미리보기를 확인하세요"
             }
+        } catch (e: Exception) {
+            _progress.value = "분석 실패: ${e.message}"
+        } finally {
+            _running.value = false
+            onProgress(sub.value)
         }
     }
 
-    /** 최근 1년 사진을 목록(Catalog)에 올린다. 위치는 이때 한 번 읽는다. */
+    suspend fun applyCurrent(ctx: Context) {
+        val p = _plan.value ?: run { _running.value = false; return }
+        _running.value = true
+        try {
+            mutex.withLock {
+                val n = apply(ctx, p, notify = false)
+                Prefs.structureChanged = false
+                Prefs.yearLayoutApplied = true
+                _plan.value = null
+                _progress.value = "${n}장 정리 완료 · 사건 ${p.events.size}개"
+            }
+        } catch (e: Exception) {
+            _progress.value = "적용 실패: ${e.message}"
+        } finally {
+            _running.value = false
+        }
+    }
+
+    private fun isSource(p: String) = p.contains("/DCIM/Camera/") || p.contains("/Download/") || p.contains("KakaoTalk")
+
+    /**
+     * 아직 분류 안 된 카메라·다운로드·카톡 사진을 AI로 분류해 목록에 적어둔다 (옮기지는 않음).
+     * 결과는 바로 저장돼서, 중간에 멈춰도 다시 누르면 이어서 한다.
+     * 의료서류로 보이는 예전 사진은 여기서 옮기지 않는다 (의료서류 찾기 기능이 따로 있음).
+     */
+    private suspend fun classifyUnsorted(ctx: Context, entries: List<Entry>): List<Entry> {
+        val todo = entries.filter { it.cat.isEmpty() && isSource(it.path) }
+        if (todo.isEmpty()) return entries
+        val ignore = Store.ignored()
+        val rules = Store.rules()
+        val done = mutableMapOf<String, Entry>()
+        Catalog.defer = true
+        Store.deferWrites = true
+        try {
+            Classifier().use { cl ->
+                todo.forEachIndexed { i, e ->
+                    if (i % 10 == 0) _progress.value = "AI 분류 중 ${i + 1} / ${todo.size} (화면을 꺼도 계속돼요)"
+                    if (i % 100 == 0) { Catalog.flush(); Store.flush() }
+                    if (e.path in ignore || !File(e.path).exists()) return@forEachIndexed
+                    val r = if (Gallery.isVideo(e.path)) cl.classifyVideo(e.path, Prefs.sensitivity)
+                    else cl.classify(e.path, Prefs.sensitivity, rules)
+                    val t = r?.target
+                    val ok = r != null && t != null && t != Target.MEDICAL && r.verdict != Verdict.OTHER &&
+                        (r.verdict == Verdict.SURE || Prefs.autoUnsure)
+                    if (r != null && t != null && t.archive) Store.putOcr(e.path, r.text)
+                    if (r != null && t == Target.PERSON && r.best != null) Store.putBest(BestShot(e.path, r.best, e.taken))
+                    val ne = e.copy(cat = if (ok) t!!.name else "OTHER")
+                    Catalog.put(ne)
+                    done[e.path] = ne
+                }
+            }
+        } finally {
+            Catalog.defer = false
+            Catalog.flush()
+            Store.deferWrites = false
+            Store.flush()
+        }
+        return entries.map { done[it.path] ?: it }
+    }
+
+    /** 사진을 목록(Catalog)에 올린다. 위치는 이때 한 번 읽는다. */
     @Suppress("DEPRECATION")
     private fun gather(ctx: Context, sinceMs: Long): List<Entry> {
         val rp = MediaStore.MediaColumns.RELATIVE_PATH
