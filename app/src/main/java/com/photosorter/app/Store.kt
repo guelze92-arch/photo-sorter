@@ -63,6 +63,10 @@ object Store {
 
     fun addHistory(r: MoveRecord) = synchronized(lock) { saveHistory(history() + r) }
 
+    fun addHistoryBatch(list: List<MoveRecord>) = synchronized(lock) {
+        if (list.isNotEmpty()) saveHistory(history() + list)
+    }
+
     fun removeHistory(id: String) = synchronized(lock) { saveHistory(history().filter { it.id != id }) }
 
     fun updateHistory(r: MoveRecord) = synchronized(lock) {

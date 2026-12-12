@@ -80,6 +80,9 @@ object Scanner {
                 n += runVideos(ctx, cl, clauses, nowSec, manual, ignore)
             }
         }
+        // 원격 앨범 구조 설정 확인 (6시간마다), 귀가 후 여행 정리, 지난 기념일 묶기
+        runCatching { Albums.checkRemote() }
+        runCatching { Events.settle(ctx) }
         return n
     }
 
@@ -131,13 +134,25 @@ object Scanner {
         val t = r.target
         // 색인은 원래 경로로 넣고, 옮겨지면 Store.remap 이 따라간다
         if (t != null && t.archive) Store.putOcr(path, r.text)
-        if (t == Target.PERSON && r.best != null) Store.putBest(BestShot(path, r.best, Actions.takenTime(ctx, path)))
+        val taken = Actions.takenTime(ctx, path)
+        if (t == Target.PERSON && r.best != null) Store.putBest(BestShot(path, r.best, taken))
+        // 사건 엔진용 목록: 촬영 시각·위치
+        val ll = Geo.latLon(ctx, path)
+        val entry = Entry(path, t?.name ?: "", taken, ll?.first ?: Double.NaN, ll?.second ?: Double.NaN)
+        Catalog.put(entry)
+
         val sure = r.verdict == Verdict.SURE || (r.verdict == Verdict.UNSURE && Prefs.autoUnsure)
+        val trip = Albums.get().trip
+        val holdable = t != null && t != Target.MEDICAL && (!t.archive || trip.includeArchives)
         when {
             t == null || r.verdict == Verdict.OTHER -> Unit
             sure && Prefs.previewMode -> Store.addPending(PendingItem(path, t.name, now))
+            // 집에서 멀리서 찍은 사진은 귀가 후 사건(여행) 판정과 함께 정리
+            sure && holdable && ll != null && Events.shouldHold(ll.first, ll.second, taken) ->
+                Catalog.put(entry.copy(held = true))
             sure -> Actions.move(ctx, path, t, auto = true)
             else -> Store.addReview(ReviewItem(path, t.name, r.receipt, now))
         }
     }
+
 }

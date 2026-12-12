@@ -137,7 +137,7 @@ fun HistoryRow(rec: MoveRecord, onUndo: () -> Unit, onChange: (Target) -> Unit) 
             Box {
                 TextButton(onClick = { menu = true }) { Text("변경") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    Target.entries.filter { it.name != rec.target }.forEach { t ->
+                    Target.pickable.filter { it.name != rec.target }.forEach { t ->
                         DropdownMenuItem(text = { Text(t.label) }, onClick = { menu = false; onChange(t) })
                     }
                     DropdownMenuItem(text = { Text("기타 (원래 폴더로)") }, onClick = { menu = false; onUndo() })

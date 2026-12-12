@@ -183,7 +183,7 @@ fun SwipeReview(item: ReviewItem, remaining: Int, onDecide: (String) -> Unit) {
             var menu by remember { mutableStateOf(false) }
             TextButton(onClick = { menu = true }) { Text("다른 앨범 고르기 ▾") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                Target.entries.forEach { t ->
+                Target.pickable.forEach { t ->
                     DropdownMenuItem(text = { Text(t.label) }, onClick = { menu = false; decide(t.name) })
                 }
                 DropdownMenuItem(text = { Text("그대로 두기") }, onClick = { menu = false; decide("KEEP") })

@@ -103,13 +103,11 @@ fun SearchScreen(tick: Int) {
     }
 }
 
-/** 경로의 폴더 이름으로 분류를 알아낸다 (월별 폴더 포함) */
+/** 경로로 분류를 알아낸다: 사진 목록(Catalog) 우선, 없으면 폴더 이름으로 */
 fun targetOfPath(path: String): Target? {
-    val folder = File(path).parentFile?.absolutePath ?: return null
-    return Target.entries.firstOrNull { t ->
-        val base = "/" + t.rel
-        folder.endsWith(base) || (t.period != Period.NONE && folder.substringAfterLast('/').startsWith(t.rel.substringAfterLast('/') + "-"))
-    }
+    Catalog.get(path)?.let { e -> Target.from(e.cat)?.let { return it } }
+    val folder = File(path).parentFile?.name ?: return null
+    return Albums.targetOfFolder(folder)
 }
 
 private fun snippet(text: String, query: String): String {

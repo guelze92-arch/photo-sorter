@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -71,13 +72,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppTheme { Root() } }
+        val start = intent?.getStringExtra("tab")
+        setContent { AppTheme { Root(start) } }
     }
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("홈", Icons.Filled.Home),
     REVIEW("검토함", Icons.Filled.CheckCircle),
+    EVENTS("사건", Icons.Filled.DateRange),
     SEARCH("검색", Icons.Filled.Search),
     HISTORY("기록", Icons.AutoMirrored.Filled.List),
     SETTINGS("설정", Icons.Filled.Settings),
@@ -85,7 +88,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Root() {
+fun Root(startTab: String? = null) {
     var hasAll by remember { mutableStateOf(Environment.isExternalStorageManager()) }
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -95,7 +98,7 @@ fun Root() {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) {
-            permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO))
+            permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.ACCESS_MEDIA_LOCATION))
         }
     }
 
@@ -104,7 +107,7 @@ fun Root() {
         return
     }
 
-    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var tab by rememberSaveable { mutableStateOf(Tab.entries.firstOrNull { it.name == startTab } ?: Tab.HOME) }
     val refresh: () -> Unit = { tick++ }
     val reviewCount = remember(tick) { Store.review().size }
 
@@ -130,8 +133,9 @@ fun Root() {
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                Tab.HOME -> HomeScreen(tick, refresh)
+                Tab.HOME -> HomeScreen(tick, refresh) { tab = Tab.EVENTS }
                 Tab.REVIEW -> ReviewScreen(tick, refresh)
+                Tab.EVENTS -> EventsScreen(tick)
                 Tab.SEARCH -> SearchScreen(tick)
                 Tab.HISTORY -> HistoryScreen(tick, refresh)
                 Tab.SETTINGS -> SettingsScreen(refresh)
@@ -167,7 +171,7 @@ fun PermissionScreen() {
 }
 
 @Composable
-fun HomeScreen(tick: Int, refresh: () -> Unit) {
+fun HomeScreen(tick: Int, refresh: () -> Unit, goEvents: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var auto by remember { mutableStateOf(Prefs.autoEnabled) }
@@ -200,6 +204,25 @@ fun HomeScreen(tick: Int, refresh: () -> Unit) {
             }
         }
 
+        if (!Prefs.yearLayoutApplied || Prefs.structureChanged) {
+            SectionCard {
+                Text("새 앨범 구조 적용하기", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "연도 폴더와 여행·기념일 앨범으로 정리하려면 '사건' 탭에서 1년치 분석 후 적용하세요.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = goEvents) { Text("사건 탭으로") }
+            }
+        }
+        val holding = remember(tick) { Catalog.all().count { it.held } }
+        if (holding > 0) {
+            Text(
+                "집 밖에서 찍은 사진 ${holding}장은 귀가 후 여행 여부를 판단해서 정리해요",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+        }
         MigrationCard()
         NewFoldersCard(tick, refresh)
         BestCard(tick)

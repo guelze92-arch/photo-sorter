@@ -36,6 +36,8 @@ class App : Application(), ImageLoaderFactory {
         super.onCreate()
         Prefs.init(this)
         Store.init(this)
+        Albums.init(this)
+        Catalog.init(this)
         Notifier.createChannel(this)
         schedule(this)
     }
@@ -69,6 +71,30 @@ class SortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 }
 
 object Notifier {
+    /** 여행·기념일 앨범이 자동으로 만들어졌을 때 (이름 바꾸기·되돌리기는 앱 '사건' 탭) */
+    fun event(ctx: Context, ev: PlannedEvent) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = PendingIntent.getActivity(
+            ctx, ev.id.hashCode(), Intent(ctx, MainActivity::class.java).putExtra("tab", "EVENTS"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val kind = if (ev.type == Target.TRIP) "여행" else ev.type.label
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle("$kind 앨범을 만들었어요")
+            .setContentText("${ev.name} · ${ev.paths.size}장 · 눌러서 이름 바꾸기/되돌리기")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(ev.id.hashCode(), n)
+        } catch (e: SecurityException) {
+            // 알림 권한 없음
+        }
+    }
+
     private const val CHANNEL = "summary"
 
     fun createChannel(ctx: Context) {

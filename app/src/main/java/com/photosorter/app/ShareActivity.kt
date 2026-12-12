@@ -72,7 +72,7 @@ class ShareActivity : ComponentActivity() {
                                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Target.entries.forEach { t ->
+                                Target.pickable.forEach { t ->
                                     Button(onClick = { go(t) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                         Text(t.label)
                                     }

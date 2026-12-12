@@ -11,8 +11,7 @@ import java.util.UUID
 object Actions {
 
     /** 촬영 시각에 맞는 폴더 (월별·연도별 폴더 포함) */
-    fun dirFor(t: Target, takenMs: Long = System.currentTimeMillis()): File =
-        File(Environment.getExternalStorageDirectory(), t.relFor(takenMs))
+    fun dirFor(t: Target, takenMs: Long = System.currentTimeMillis()): File = Albums.dir(t, takenMs)
 
     /** 촬영 시각: 갤러리 DB 의 DATE_TAKEN, 없으면 파일 수정 시각 */
     @Suppress("DEPRECATION")
@@ -58,6 +57,7 @@ object Actions {
         // 옛 경로는 갤러리에서 지우고, 새 경로는 등록
         MediaScannerConnection.scanFile(ctx, arrayOf(src.absolutePath, dest.absolutePath), null, null)
         Store.remap(src.absolutePath, dest.absolutePath)
+        Catalog.remap(src.absolutePath, dest.absolutePath)
         return dest.absolutePath
     }
 

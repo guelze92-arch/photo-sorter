@@ -4,41 +4,40 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Period { NONE, MONTH, YEAR }
-
 /**
- * 사진이 옮겨질 목적지. v1.1 구조: 추억-* / 보관-*
- * 의료서류는 보험 청구함 연동(동기화 앱 → Drive)을 위해 경로를 바꾸지 않는다.
- * rel 은 고정 폴더이거나, 기간 폴더의 앞부분이다 (예: 추억-인물 + -2026-12).
+ * 사진 분류. 실제 폴더 경로는 Albums(설정 파일 albums.json)의 템플릿으로 정한다.
+ * rel 은 기본 템플릿이다. 의료서류는 보험 청구함 연동 때문에 경로가 고정이다.
+ * 템플릿 변수: {yyyy} {MM} {place} {name}
  */
-enum class Target(val label: String, val rel: String, val archive: Boolean, val period: Period = Period.NONE) {
-    PERSON("인물", "Pictures/추억-인물", false, Period.MONTH),
-    DAILY("일상", "Pictures/추억-일상", false),
-    FOOD("음식", "Pictures/추억-음식", false),
-    SCENERY("풍경", "Pictures/추억-풍경", false),
-    PET("반려동물", "Pictures/추억-반려동물", false),
-    RECEIPT("영수증", "Pictures/보관-영수증", true, Period.MONTH),
+enum class Target(val label: String, val rel: String, val archive: Boolean) {
+    PERSON("인물", "Pictures/{yyyy}/{yyyy} 추억-인물 {MM}월", false),
+    DAILY("일상", "Pictures/{yyyy}/{yyyy} 추억-일상", false),
+    FOOD("음식", "Pictures/{yyyy}/{yyyy} 추억-음식", false),
+    SCENERY("풍경", "Pictures/{yyyy}/{yyyy} 추억-풍경", false),
+    PET("반려동물", "Pictures/{yyyy}/{yyyy} 추억-반려동물", false),
+    TRIP("여행", "Pictures/{yyyy}/{yyyy} 여행-{MM}월 {place}", false),
+    ANNIV("기념일", "Pictures/{yyyy}/{yyyy} 기념일-{name}", false),
+    EVENT("행사", "Pictures/{yyyy}/{yyyy} 행사-{MM}월 {place}", false),
+    RECEIPT("영수증", "Pictures/{yyyy}/{yyyy} 보관-영수증 {MM}월", true),
+    NOTICE("안내·일정", "Pictures/{yyyy}/{yyyy} 보관-안내", true),
     MEDICAL("의료서류", "Pictures/의료서류", true),
     DOC("문서", "Pictures/보관-문서", true),
     NOTE("필기·책", "Pictures/보관-필기", true),
-    NOTICE("안내·일정", "Pictures/보관-안내", true),
     SCREEN("화면촬영", "Pictures/보관-화면촬영", true),
     CARD("명함", "Pictures/보관-명함", true),
     RECIPE("레시피·메뉴", "Pictures/보관-레시피", true),
     ID("신분·카드", "Pictures/보관-신분", true);
 
-    /** 촬영 시각에 맞는 실제 폴더 경로 (Pictures/... 상대경로) */
-    fun relFor(takenMs: Long): String = when (period) {
-        Period.NONE -> rel
-        Period.MONTH -> rel + "-" + SimpleDateFormat("yyyy-MM", Locale.KOREA).format(Date(takenMs))
-        Period.YEAR -> rel + "-" + SimpleDateFormat("yyyy", Locale.KOREA).format(Date(takenMs))
-    }
+    /** 사건 앨범(여행·기념일·행사)인지 */
+    val isEvent get() = this == TRIP || this == ANNIV || this == EVENT
 
+    /** 분류로 고를 수 있는 목적지 (사건 제외) */
     companion object {
         fun from(name: String?): Target? = entries.firstOrNull { it.name == name }
         fun labelOf(name: String?): String = from(name)?.label ?: "기타"
-        val memories get() = entries.filter { !it.archive }
+        val memories get() = entries.filter { !it.archive && !it.isEvent }
         val archives get() = entries.filter { it.archive }
+        val pickable get() = entries.filter { !it.isEvent }
     }
 }
 

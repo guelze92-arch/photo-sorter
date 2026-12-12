@@ -84,14 +84,16 @@ fun SettingsScreen(refresh: () -> Unit) {
         }
 
         RulesCard()
+        AlbumConfigCard(refresh)
 
         SectionCard {
             Text("앨범 구조", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "추억-인물-2026-12 (월별)\n추억-일상 · 추억-음식 · 추억-풍경 · 추억-반려동물\n" +
-                    "보관-영수증-2026-12 (월별)\n보관-문서 · 보관-필기 · 보관-안내 · 보관-화면촬영\n" +
-                    "보관-명함 · 보관-레시피 · 보관-신분\n의료서류 (보험 청구 연동, 그대로 유지)",
+                "Pictures/2026/2026 추억-인물 12월 (월별)\n2026 추억-일상 · 음식 · 풍경 · 반려동물\n" +
+                    "2026 여행-12월 장소 · 2026 기념일-돌 · 2026 행사-…\n" +
+                    "2026 보관-영수증 12월 · 2026 보관-안내\n" +
+                    "Pictures/보관-문서 · 필기 · 화면촬영 · 명함 · 레시피 · 신분 (연도 밖)\n의료서류 (보험 청구 연동, 그대로 유지)",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))
@@ -176,7 +178,7 @@ fun RulesCard() {
             Box(Modifier.weight(1f)) {
                 TextButton(onClick = { menu = true }) { Text("→ ${target.label} ▾") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    Target.entries.filter { it != Target.PERSON }.forEach { t ->
+                    Target.pickable.filter { it != Target.PERSON }.forEach { t ->
                         DropdownMenuItem(text = { Text(t.label) }, onClick = { target = t; menu = false })
                     }
                 }

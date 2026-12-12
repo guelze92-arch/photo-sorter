@@ -82,4 +82,32 @@ object Prefs {
     var videoWatermark: Long
         get() = sp.getLong("video_watermark", 0L)
         set(v) = sp.edit().putLong("video_watermark", v).apply()
+
+    // ---------- 앨범 구조 설정 / 사건 ----------
+    var lastRemoteCheck: Long
+        get() = sp.getLong("last_remote_check", 0L)
+        set(v) = sp.edit().putLong("last_remote_check", v).apply()
+
+    var remoteCfgVersion: Int
+        get() = sp.getInt("remote_cfg_version", Albums.SHIPPED_VERSION)
+        set(v) = sp.edit().putInt("remote_cfg_version", v).apply()
+
+    /** 구조 설정이 바뀌어 재정리 미리보기가 필요함 */
+    var structureChanged: Boolean
+        get() = b("structure_changed", false)
+        set(v) = setB("structure_changed", v)
+
+    /** 연도 구조(v3)로 첫 재정리를 했는지 */
+    var yearLayoutApplied: Boolean
+        get() = b("year_layout", false)
+        set(v) = setB("year_layout", v)
+
+    var homeConfirmed: Boolean
+        get() = b("home_confirmed", false)
+        set(v) = setB("home_confirmed", v)
+
+    /** '여행 아님'으로 표시한 장소 (위도,경도;...) */
+    var notTripPlaces: String
+        get() = sp.getString("not_trip", "") ?: ""
+        set(v) = sp.edit().putString("not_trip", v).apply()
 }
