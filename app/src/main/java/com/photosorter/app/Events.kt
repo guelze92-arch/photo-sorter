@@ -233,6 +233,30 @@ object Events {
         return out
     }
 
+    /**
+     * 늦잠·오후 촬영으로 여행이 밤사이에 끊긴 경우를 다시 잇는다:
+     * 둘 다 집에서 멀고, 공백 36시간 이내, 서로 100km 이내면 같은 사건.
+     */
+    private fun mergeAway(segs: List<List<Entry>>, homes: Map<Int, Spot>, cfg: TripCfg): List<List<Entry>> {
+        val out = mutableListOf<MutableList<Entry>>()
+        for (s in segs) {
+            val prev = out.lastOrNull()
+            if (prev != null) {
+                val gap = s.first().taken - prev.last().taken
+                val pg = prev.filter { it.hasGps }
+                val sg = s.filter { it.hasGps }
+                val close = pg.isNotEmpty() && sg.isNotEmpty() &&
+                    centroid(pg).let { a -> centroid(sg).let { b -> Geo.km(a.lat, a.lon, b.lat, b.lon) <= 100.0 } }
+                if (gap <= 36 * H && close && awayKm(prev, homes) >= cfg.minKm && awayKm(s, homes) >= cfg.minKm) {
+                    prev += s
+                    continue
+                }
+            }
+            out += s.toMutableList()
+        }
+        return out
+    }
+
     private fun nights(seg: List<Entry>): Int =
         seg.map { Albums.dayIndex(it.taken - 5 * H) }.distinct().size - 1
 
@@ -279,7 +303,7 @@ object Events {
         val homes = homes(all)
         val excl = listOfNotNull(work(all, homes)) + frequent(all, homes) + notTripSpots()
         val pool = entries.filter { eligible(it, cfg.trip) }.sortedBy { it.taken }
-        val segs = segments(pool, cfg.trip)
+        val segs = mergeAway(segments(pool, cfg.trip), homes, cfg.trip)
 
         val events = mutableListOf<PlannedEvent>()
         val suggestions = mutableListOf<PlannedEvent>()
@@ -399,9 +423,10 @@ object Events {
         if (held.isNotEmpty()) {
             val homes = homes(all)
             val lastHeld = held.maxOf { it.taken }
-            val back = all.filter { it.hasGps && it.taken > lastHeld }.firstOrNull { e ->
-                homeAt(homes, e.taken)?.let { Geo.km(e.lat, e.lon, it.lat, it.lon) < cfg.trip.holdKm } ?: false
-            }
+            val back = all.filter { e ->
+                e.hasGps && e.taken > lastHeld &&
+                    (homeAt(homes, e.taken)?.let { Geo.km(e.lat, e.lon, it.lat, it.lon) < cfg.trip.holdKm } ?: false)
+            }.minByOrNull { it.taken }
             val ready = (back != null && now - back.taken >= (cfg.trip.settleH * H).toLong()) || now - lastHeld >= 2 * DAY
             if (ready) {
                 val from = held.minOf { it.taken } - 6 * H
@@ -409,7 +434,7 @@ object Events {
                 val excl = listOfNotNull(work(all, homes)) + frequent(all, homes) + notTripSpots()
                 val plan = mutableListOf<Move>()
                 val evs = mutableListOf<PlannedEvent>()
-                for (seg in segments(window, cfg.trip)) {
+                for (seg in mergeAway(segments(window, cfg.trip), homes, cfg.trip)) {
                     if (seg.none { it.held }) continue
                     if (isTrip(seg, homes, excl, cfg.trip)) {
                         val name = tripName(ctx, seg, cfg.trip)
