@@ -10,6 +10,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.decode.VideoFrameDecoder
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
@@ -23,7 +26,12 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class App : Application() {
+class App : Application(), ImageLoaderFactory {
+    // 동영상 썸네일도 보이도록
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .components { add(VideoFrameDecoder.Factory()) }
+        .build()
+
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)

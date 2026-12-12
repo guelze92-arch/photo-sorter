@@ -2,6 +2,7 @@ package com.photosorter.app
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.media.MediaMetadataRetriever
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -41,7 +42,7 @@ class Classifier : AutoCloseable {
         FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-            .setMinFaceSize(0.05f)
+            .setMinFaceSize(0.03f)
             .build()
     )
     private val textRecognizer = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
@@ -115,9 +116,57 @@ class Classifier : AutoCloseable {
                 val sub = docType(raw, labels, receipt, codes.isNotEmpty())
                 return make(if (isDoc || codes.isNotEmpty()) Verdict.SURE else Verdict.UNSURE, sub)
             }
+            // 얼굴 감지가 놓친 인물 사진(옆모습·뒷모습·아기 등)을 사물 라벨로 한 번 더 잡는다
+            if (has(labels, PERSON_LABELS, 0.75f) > 0f) return make(Verdict.UNSURE, Target.PERSON)
             return make(Verdict.SURE, memoryType(labels))
         } finally {
             bmp.recycle()
+        }
+    }
+
+    /**
+     * 동영상: 영상 전체에서 고르게 장면 5개를 뽑아 얼굴을 찾는다.
+     * 절반 이상 장면에 얼굴 → 인물 확실, 1장면 이상 → 인물 애매, 없으면 그대로 둠.
+     */
+    suspend fun classifyVideo(path: String, sensitivity: Int): Classification? {
+        val mmr = MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(path)
+            val durMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
+            if (durMs <= 0) return null
+            val s = sensitivity.coerceIn(1, 5) - 1
+            val count = 5
+            var frames = 0
+            var faceFrames = 0
+            var anyFace = 0
+            for (i in 0 until count) {
+                val tUs = durMs * 1000L * (2 * i + 1) / (2 * count)
+                val raw = mmr.getScaledFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 960, 960) ?: continue
+                val bmp = if (raw.config == Bitmap.Config.ARGB_8888) raw else (raw.copy(Bitmap.Config.ARGB_8888, false) ?: raw)
+                try {
+                    frames++
+                    val area = (bmp.width.toFloat() * bmp.height.toFloat()).coerceAtLeast(1f)
+                    val faces = faceDetector.process(InputImage.fromBitmap(bmp, 0)).await()
+                    val maxFace = faces.maxOfOrNull {
+                        it.boundingBox.width().toFloat() * it.boundingBox.height().toFloat() / area
+                    } ?: 0f
+                    if (faces.isNotEmpty()) anyFace++
+                    if (faces.isNotEmpty() && maxFace >= FACE_SURE[s]) faceFrames++
+                } finally {
+                    if (bmp !== raw) bmp.recycle()
+                    raw.recycle()
+                }
+            }
+            if (frames == 0) return null
+            return when {
+                faceFrames * 2 >= frames -> Classification(Verdict.SURE, Target.PERSON, false, faceFrames, 0, 0f)
+                anyFace >= 1 -> Classification(Verdict.UNSURE, Target.PERSON, false, anyFace, 0, 0f)
+                else -> Classification(Verdict.OTHER, null, false, 0, 0, 0f)
+            }
+        } catch (e: Exception) {
+            return null
+        } finally {
+            runCatching { mmr.release() }
         }
     }
 
@@ -188,6 +237,9 @@ class Classifier : AutoCloseable {
         private val NOTE_LABELS = setOf("Whiteboard", "Blackboard", "Book", "Handwriting", "Notebook", "Chalk", "Paper")
 
         // ---- 추억 종류 (ML Kit 기본 사물 라벨) ----
+        private val PERSON_LABELS = setOf(
+            "Person", "Baby", "Child", "Toddler", "Infant", "Selfie", "Smile", "Girl", "Boy", "Face", "Eyelash", "Beard",
+        )
         private val PET_LABELS = setOf("Dog", "Cat", "Pet", "Bird", "Rabbit", "Hamster", "Fish")
         private val FOOD_LABELS = setOf(
             "Food", "Cuisine", "Dish", "Meal", "Dessert", "Cake", "Bread", "Fruit", "Vegetable", "Pizza",

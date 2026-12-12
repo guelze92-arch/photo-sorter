@@ -11,16 +11,18 @@ import android.widget.Toast
 object Gallery {
     private const val SAMSUNG = "com.sec.android.gallery3d"
 
+    fun isVideo(path: String): Boolean =
+        path.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "3gp", "mkv", "webm", "m4v")
+
     @Suppress("DEPRECATION")
     fun uriOf(ctx: Context, path: String): Uri? = try {
+        val base = if (isVideo(path)) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         ctx.contentResolver.query(
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
-            arrayOf(MediaStore.MediaColumns._ID),
+            base, arrayOf(MediaStore.MediaColumns._ID),
             "${MediaStore.MediaColumns.DATA}=?", arrayOf(path), null,
         )?.use { c ->
-            if (c.moveToFirst()) {
-                ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), c.getLong(0))
-            } else null
+            if (c.moveToFirst()) ContentUris.withAppendedId(base, c.getLong(0)) else null
         }
     } catch (e: Exception) {
         null
@@ -33,7 +35,7 @@ object Gallery {
             Toast.makeText(ctx, "갤러리가 아직 이 사진을 못 찾았어요. 잠시 뒤 다시 눌러주세요.", Toast.LENGTH_SHORT).show()
             return
         }
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*")
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (isVideo(path)) "video/*" else "image/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { ctx.startActivity(i) }
     }

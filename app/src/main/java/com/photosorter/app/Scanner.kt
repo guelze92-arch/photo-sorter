@@ -1,6 +1,7 @@
 package com.photosorter.app
 
 import android.content.Context
+import android.os.BatteryManager
 import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
@@ -60,8 +61,6 @@ object Scanner {
                 rows += p to c.getLong(iA)
             }
         }
-        if (rows.isEmpty()) return 0
-
         val ignore = Store.ignored()
         val rules = Store.rules()
         var n = 0
@@ -76,6 +75,53 @@ object Scanner {
                 }
                 Prefs.watermark = addedAt
             }
+            // 동영상: 사진 다음, 충전 중이거나 '지금 확인하기'일 때만
+            if (Prefs.videoEnabled && (manual || isCharging(ctx))) {
+                n += runVideos(ctx, cl, clauses, nowSec, manual, ignore)
+            }
+        }
+        return n
+    }
+
+    private const val VIDEO_DELAY_SEC = 3600L // 영상은 촬영 1시간 뒤부터 (공유·편집 여유)
+    private const val MAX_VIDEOS_PER_RUN = 20
+
+    fun isCharging(ctx: Context): Boolean {
+        val bm = ctx.getSystemService(BatteryManager::class.java) ?: return false
+        return bm.isCharging
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun runVideos(
+        ctx: Context, cl: Classifier, clauses: List<String>, nowSec: Long, manual: Boolean, ignore: Set<String>,
+    ): Int {
+        if (Prefs.videoWatermark == 0L) Prefs.videoWatermark = Prefs.watermark
+        val added = MediaStore.MediaColumns.DATE_ADDED
+        val data = MediaStore.MediaColumns.DATA
+        val selection = "$added > ? AND $added <= ? AND (${clauses.joinToString(" OR ")})"
+        val args = arrayOf(Prefs.videoWatermark.toString(), (if (manual) nowSec else nowSec - VIDEO_DELAY_SEC).toString())
+        val rows = mutableListOf<Pair<String, Long>>()
+        ctx.contentResolver.query(
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+            arrayOf(data, added), selection, args, "$added ASC",
+        )?.use { c ->
+            val iP = c.getColumnIndexOrThrow(data)
+            val iA = c.getColumnIndexOrThrow(added)
+            while (c.moveToNext() && rows.size < MAX_VIDEOS_PER_RUN) {
+                val p = c.getString(iP) ?: continue
+                rows += p to c.getLong(iA)
+            }
+        }
+        var n = 0
+        for ((path, addedAt) in rows) {
+            if (path !in ignore && File(path).exists()) {
+                val r = cl.classifyVideo(path, Prefs.sensitivity)
+                if (r != null) {
+                    handle(ctx, path, r)
+                    n++
+                }
+            }
+            Prefs.videoWatermark = addedAt
         }
         return n
     }

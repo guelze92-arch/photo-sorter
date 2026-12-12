@@ -73,4 +73,13 @@ object Prefs {
     var migratedCount: Int
         get() = sp.getInt("migrated_count", 0)
         set(v) = sp.edit().putInt("migrated_count", v).apply()
+
+    /** 동영상 정리 (인물 영상 → 같은 추억-인물 월별 앨범) */
+    var videoEnabled: Boolean
+        get() = b("video", true)
+        set(v) = setB("video", v)
+
+    var videoWatermark: Long
+        get() = sp.getLong("video_watermark", 0L)
+        set(v) = sp.edit().putLong("video_watermark", v).apply()
 }

@@ -63,6 +63,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-video:2.7.0")
 
     // 기기 내 AI (번들 모델: 인터넷 없이 동작)
     implementation("com.google.mlkit:face-detection:16.1.7")

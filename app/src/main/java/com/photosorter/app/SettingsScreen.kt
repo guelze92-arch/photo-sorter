@@ -62,8 +62,11 @@ fun SettingsScreen(refresh: () -> Unit) {
             ToggleRow("카메라", "DCIM/Camera", Prefs.srcCamera) { Prefs.srcCamera = it }
             ToggleRow("다운로드", "Download", Prefs.srcDownload) { Prefs.srcDownload = it }
             ToggleRow("카카오톡 저장", "KakaoTalk 폴더", Prefs.srcKakao) { Prefs.srcKakao = it }
+            ToggleRow("동영상 정리", "인물 영상 → 사진과 같은 추억-인물 앨범 · 충전 중에만 · 촬영 1시간 뒤", Prefs.videoEnabled) {
+                Prefs.videoEnabled = it
+            }
             Text(
-                "스크린샷과 동영상은 정리하지 않아요.",
+                "스크린샷과 화면 녹화는 정리하지 않아요. 인물이 없는 영상은 원래 폴더에 그대로 둬요.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
