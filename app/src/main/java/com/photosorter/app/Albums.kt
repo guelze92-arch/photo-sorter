@@ -132,25 +132,60 @@ object Albums {
     fun dir(t: Target, takenMs: Long, place: String = "", name: String = ""): File =
         File(Environment.getExternalStorageDirectory(), relFor(t, takenMs, place, name))
 
-    /** 비교용: 하이픈·밑줄·띄어쓰기·가운뎃점 무시 (예전 이름 '추억-인물-2026-12'도 인식) */
+    /** 비교용: 하이픈·밑줄·띄어쓰기·가운뎃점 무시 */
     private fun norm(x: String) = x.replace(Regex("[-_\\s·]"), "")
 
-    /** 폴더 이름에서 분류를 거꾸로 알아낸다 (템플릿의 고정 글자로 비교) */
-    fun targetOfFolder(folderName: String): Target? {
-        if (folderName == "의료서류") return Target.MEDICAL
-        val legacy = mapOf("인물" to Target.PERSON, "문서" to Target.DOC, "영수증" to Target.RECEIPT)
-        legacy[folderName]?.let { return it }
-        val cfg = get()
-        val f = norm(folderName)
-        return Target.entries.filter { it != Target.MEDICAL }
-            .map { it to token(cfg, it) }
-            .sortedByDescending { it.second.length }
-            .firstOrNull { (_, tok) -> tok.length >= 2 && f.contains(tok) }?.first
+    /** 예전 버전 폴더 이름 (정확히 이 모양일 때만 앱 폴더로 인정) */
+    private val LEGACY: List<Pair<Regex, Target>> = listOf(
+        "인물" to Target.PERSON, "문서" to Target.DOC, "영수증" to Target.RECEIPT,
+        "추억인물\\d{6}" to Target.PERSON, "보관영수증\\d{6}" to Target.RECEIPT,
+        "추억일상" to Target.DAILY, "추억음식" to Target.FOOD, "추억풍경" to Target.SCENERY, "추억반려동물" to Target.PET,
+        "보관문서" to Target.DOC, "보관필기" to Target.NOTE, "보관안내" to Target.NOTICE, "보관화면촬영" to Target.SCREEN,
+        "보관명함" to Target.CARD, "보관레시피" to Target.RECIPE, "보관신분" to Target.ID,
+    ).map { (re, t) -> Regex(re) to t }
+
+    /** 템플릿 → 폴더 이름 패턴 ({yyyy}=4자리, {MM}=2자리, {place}/{name}=아무 글자) */
+    private fun pattern(tpl: String): Regex {
+        val leaf = norm(tpl.substringAfterLast('/'))
+        val sb = StringBuilder()
+        var i = 0
+        while (i < leaf.length) {
+            val close = if (leaf[i] == '{') leaf.indexOf('}', i) else -1
+            if (close > 0) {
+                when (leaf.substring(i + 1, close)) {
+                    "yyyy" -> sb.append("\\d{4}")
+                    "MM" -> sb.append("\\d{2}")
+                    else -> sb.append(".+")
+                }
+                i = close + 1
+            } else {
+                sb.append(Regex.escape(leaf[i].toString()))
+                i++
+            }
+        }
+        return Regex(sb.toString())
     }
 
-    private fun token(cfg: AlbumConfig, t: Target): String {
-        val leaf = (cfg.templates[t.name] ?: t.rel).substringAfterLast('/')
-        return leaf.split(Regex("\\{[^}]*\\}")).map { norm(it) }.maxByOrNull { it.length } ?: ""
+    /**
+     * 폴더 이름이 앱이 만든 앨범일 때만 그 분류를 돌려준다.
+     * 사용자가 직접 만든 앨범(예: '제주여행', '우리아기')은 null → 앱이 절대 건드리지 않는다.
+     */
+    fun targetOfFolder(folderName: String): Target? {
+        if (folderName == "의료서류") return Target.MEDICAL
+        val f = norm(folderName)
+        val cfg = get()
+        Target.entries.filter { it != Target.MEDICAL }.forEach { t ->
+            if (pattern(cfg.templates[t.name] ?: t.rel).matches(f)) return t
+            if (pattern(t.rel).matches(f)) return t
+        }
+        return LEGACY.firstOrNull { it.first.matches(f) }?.second
+    }
+
+    /** 앱이 관리하는 폴더 안의 사진인지 (Pictures 아래 + 앱 앨범 이름) */
+    fun isAppPath(path: String): Boolean {
+        if (!path.contains("/Pictures/")) return false
+        val folder = File(path).parentFile?.name ?: return false
+        return targetOfFolder(folder) != null
     }
 
     // ---------- 기념일 ----------

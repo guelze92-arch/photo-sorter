@@ -328,6 +328,8 @@ object Events {
     }
 
     private fun eligible(e: Entry, cfg: TripCfg): Boolean {
+        // 카메라·다운로드·카톡 사진과 앱이 만든 앨범만. 직접 만든 앨범·다른 앱 폴더는 절대 옮기지 않는다.
+        if (!isSource(e.path) && !Albums.isAppPath(e.path)) return false
         val t = Target.from(e.cat)
         if (t == Target.MEDICAL) return false
         if (t != null && t.archive && !cfg.includeArchives) return false
@@ -408,6 +410,7 @@ object Events {
         val moves = mutableListOf<Move>()
         var untouched = 0
         for (e in entries) {
+            if (!isSource(e.path) && !Albums.isAppPath(e.path)) continue
             val ev = inEvent[e.path]
             val mv = when {
                 ev != null -> Move(e.path, ev.second, place = ev.first.name, name = ev.first.name, eventId = ev.first.id)
