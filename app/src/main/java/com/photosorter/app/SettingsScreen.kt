@@ -90,10 +90,11 @@ fun SettingsScreen(refresh: () -> Unit) {
             Text("앨범 구조", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Pictures/2026/2026_추억_인물_12월 (월별)\n2026_추억_일상 · 음식 · 풍경 · 반려동물\n" +
-                    "2026_여행_12월_장소 · 2027_기념일_돌 · 2026_행사_…\n" +
-                    "2026_보관_영수증_12월 · 2026_보관_안내\n" +
-                    "Pictures/보관_문서 · 필기 · 화면촬영 · 명함 · 레시피 · 신분 (연도 밖)\n의료서류 (보험 청구 연동, 그대로 유지)",
+                "Pictures/2026/추억/2026_추억_인물_12월 (월별) · 일상 · 음식 · 풍경 · 반려동물\n" +
+                    "Pictures/2026/여행/2026_여행_12월_장소\nPictures/2026/기념일/2027_기념일_돌\n" +
+                    "Pictures/2026/행사/2026_행사_…\nPictures/2026/보관/2026_보관_영수증_12월 · 2026_보관_안내\n" +
+                    "Pictures/보관/보관_문서 · 필기 · 화면촬영 · 명함 · 레시피 · 신분 (연도 밖)\n" +
+                    "Pictures/의료서류 (보험 청구 연동, 그대로 유지)\n갤러리에는 맨 아래 앨범 이름만 보여요",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))

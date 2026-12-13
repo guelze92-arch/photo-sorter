@@ -10,23 +10,23 @@ import java.util.Locale
  * 템플릿 변수: {yyyy} {MM} {place} {name}
  */
 enum class Target(val label: String, val rel: String, val archive: Boolean) {
-    PERSON("인물", "Pictures/{yyyy}/{yyyy}_추억_인물_{MM}월", false),
-    DAILY("일상", "Pictures/{yyyy}/{yyyy}_추억_일상", false),
-    FOOD("음식", "Pictures/{yyyy}/{yyyy}_추억_음식", false),
-    SCENERY("풍경", "Pictures/{yyyy}/{yyyy}_추억_풍경", false),
-    PET("반려동물", "Pictures/{yyyy}/{yyyy}_추억_반려동물", false),
-    TRIP("여행", "Pictures/{yyyy}/{yyyy}_여행_{MM}월_{place}", false),
-    ANNIV("기념일", "Pictures/{yyyy}/{yyyy}_기념일_{name}", false),
-    EVENT("행사", "Pictures/{yyyy}/{yyyy}_행사_{MM}월_{place}", false),
-    RECEIPT("영수증", "Pictures/{yyyy}/{yyyy}_보관_영수증_{MM}월", true),
-    NOTICE("안내·일정", "Pictures/{yyyy}/{yyyy}_보관_안내", true),
+    PERSON("인물", "Pictures/{yyyy}/추억/{yyyy}_추억_인물_{MM}월", false),
+    DAILY("일상", "Pictures/{yyyy}/추억/{yyyy}_추억_일상", false),
+    FOOD("음식", "Pictures/{yyyy}/추억/{yyyy}_추억_음식", false),
+    SCENERY("풍경", "Pictures/{yyyy}/추억/{yyyy}_추억_풍경", false),
+    PET("반려동물", "Pictures/{yyyy}/추억/{yyyy}_추억_반려동물", false),
+    TRIP("여행", "Pictures/{yyyy}/여행/{yyyy}_여행_{MM}월_{place}", false),
+    ANNIV("기념일", "Pictures/{yyyy}/기념일/{yyyy}_기념일_{name}", false),
+    EVENT("행사", "Pictures/{yyyy}/행사/{yyyy}_행사_{MM}월_{place}", false),
+    RECEIPT("영수증", "Pictures/{yyyy}/보관/{yyyy}_보관_영수증_{MM}월", true),
+    NOTICE("안내·일정", "Pictures/{yyyy}/보관/{yyyy}_보관_안내", true),
     MEDICAL("의료서류", "Pictures/의료서류", true),
-    DOC("문서", "Pictures/보관_문서", true),
-    NOTE("필기·책", "Pictures/보관_필기", true),
-    SCREEN("화면촬영", "Pictures/보관_화면촬영", true),
-    CARD("명함", "Pictures/보관_명함", true),
-    RECIPE("레시피·메뉴", "Pictures/보관_레시피", true),
-    ID("신분·카드", "Pictures/보관_신분", true);
+    DOC("문서", "Pictures/보관/보관_문서", true),
+    NOTE("필기·책", "Pictures/보관/보관_필기", true),
+    SCREEN("화면촬영", "Pictures/보관/보관_화면촬영", true),
+    CARD("명함", "Pictures/보관/보관_명함", true),
+    RECIPE("레시피·메뉴", "Pictures/보관/보관_레시피", true),
+    ID("신분·카드", "Pictures/보관/보관_신분", true);
 
     /** 사건 앨범(여행·기념일·행사)인지 */
     val isEvent get() = this == TRIP || this == ANNIV || this == EVENT

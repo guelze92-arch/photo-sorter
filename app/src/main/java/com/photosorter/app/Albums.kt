@@ -58,13 +58,13 @@ data class AlbumConfig(
  */
 object Albums {
     const val REMOTE_URL = "https://raw.githubusercontent.com/guelze92-arch/photo-sorter/main/config/albums.json"
-    const val SHIPPED_VERSION = 2
+    const val SHIPPED_VERSION = 3
     private lateinit var file: File
     @Volatile private var cache: AlbumConfig? = null
 
     fun init(ctx: Context) {
         file = File(ctx.filesDir, "albums.json")
-        // v2(밑줄 이름) 이전에 저장된 설정은 새 기본값으로
+        // 이전 버전 구조로 저장된 설정은 새 기본값으로 (v3: 연도/종류/앨범 3단 구조)
         try {
             if (file.exists() && JSONObject(file.readText()).optInt("version", 1) < SHIPPED_VERSION) file.delete()
         } catch (e: Exception) {

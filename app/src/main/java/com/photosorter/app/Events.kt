@@ -451,6 +451,7 @@ object Events {
             Store.flush()
         }
         Store.addHistoryBatch(records)
+        cleanupEmptyDirs(records.map { File(it.src).parentFile })
         // 사건 기록
         val keep = Catalog.events().filter { old -> p.events.none { it.id == old.id } && p.suggestions.none { it.id == old.id } }
         Catalog.saveEvents(
@@ -459,6 +460,20 @@ object Events {
         )
         if (notify) p.events.forEach { Notifier.event(ctx, it) }
         return n
+    }
+
+    /** 옮긴 뒤 비어 버린 앱 폴더(와 그 위의 빈 연도·종류 폴더)만 지운다. 카메라 등 원래 폴더는 건드리지 않음. */
+    private fun cleanupEmptyDirs(dirs: List<File?>) {
+        val pictures = File(root, "Pictures").absolutePath
+        dirs.filterNotNull().distinct().forEach { start ->
+            var d: File? = start
+            while (d != null && d.absolutePath.startsWith("$pictures/") && d.absolutePath != pictures) {
+                val appOwned = Albums.targetOfFolder(d.name) != null || d.name.matches(Regex("\\d{4}")) ||
+                    d.name in setOf("추억", "여행", "기념일", "행사", "보관")
+                if (!appOwned || d.name == "의료서류" || d.listFiles()?.isEmpty() != true || !d.delete()) break
+                d = d.parentFile
+            }
+        }
     }
 
     // ======================= 새 사진: 귀가 후 정리 =======================
