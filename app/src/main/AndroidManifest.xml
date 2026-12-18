@@ -55,6 +55,24 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+
+        <!-- PDF 공유 메뉴: '의료서류로 보내기' (병원에서 스캔해 준 PDF 등) -->
+        <activity-alias
+            android:name=".MedicalPdfShare"
+            android:exported="true"
+            android:label="의료서류로 보내기"
+            android:targetActivity=".ShareActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity-alias>
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

@@ -44,8 +44,14 @@ class ShareActivity : ComponentActivity() {
                 IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: emptyList()
             else -> emptyList()
         }
-        val paths = uris.mapNotNull { resolvePath(this, it) }
         val hasAll = Environment.isExternalStorageManager()
+        // PDF는 의료서류 폴더로 복사만 한다 (분류 화면 없이)
+        val pdfs = uris.filter { isPdf(it) }
+        if (uris.isNotEmpty() && pdfs.size == uris.size) {
+            showPdfDialog(pdfs, hasAll)
+            return
+        }
+        val paths = uris.mapNotNull { resolvePath(this, it) }
 
         setContent {
             AppTheme {
@@ -87,7 +93,78 @@ class ShareActivity : ComponentActivity() {
         }
     }
 
+    private fun isPdf(uri: Uri): Boolean {
+        val t = intent?.type ?: ""
+        val mt = runCatching { contentResolver.getType(uri) }.getOrNull() ?: ""
+        return mt == "application/pdf" || t == "application/pdf" || (uri.lastPathSegment ?: "").endsWith(".pdf", true)
+    }
+
+    private fun showPdfDialog(pdfs: List<Uri>, hasAll: Boolean) {
+        setContent {
+            AppTheme {
+                val scope = rememberCoroutineScope()
+                var busy by remember { mutableStateOf(false) }
+                AlertDialog(
+                    onDismissRequest = { finish() },
+                    title = { Text("의료서류로 보내기") },
+                    text = {
+                        Text(
+                            if (!hasAll) "사진 정리반 앱을 열어 '모든 파일 접근' 권한을 먼저 허용해주세요."
+                            else "PDF ${pdfs.size}개를 의료서류 폴더(Pictures/의료서류)에 넣어요. " +
+                                "동기화 앱이 Drive '보험서류/_받은함'으로 올리면 보험 청구함이 가져가요.",
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            enabled = hasAll && !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val n = withContext(Dispatchers.IO) { pdfs.count { copyPdf(this@ShareActivity, it) != null } }
+                                    Toast.makeText(
+                                        this@ShareActivity,
+                                        if (n > 0) "PDF ${n}개를 의료서류에 넣었어요" else "PDF를 넣지 못했어요",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    finish()
+                                }
+                            },
+                        ) { Text("보내기") }
+                    },
+                    dismissButton = { TextButton(onClick = { finish() }) { Text("취소") } },
+                )
+            }
+        }
+    }
+
     companion object {
+        /** 공유된 PDF를 Pictures/의료서류 에 복사. 같은 이름이 있으면 _1, _2. 수정 시각은 지금(동기화 앱이 새 파일로 인식). */
+        fun copyPdf(ctx: Context, uri: Uri): String? = try {
+            var name: String? = null
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0)
+            }
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.KOREA).format(java.util.Date())
+            var base = (name ?: "의료서류_$stamp").replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            if (!base.endsWith(".pdf", ignoreCase = true)) base += ".pdf"
+            val dir = File(Environment.getExternalStorageDirectory(), Target.MEDICAL.rel)
+            dir.mkdirs()
+            var dest = File(dir, base)
+            var i = 1
+            while (dest.exists()) {
+                dest = File(dir, base.removeSuffix(".pdf").removeSuffix(".PDF") + "_$i.pdf")
+                i++
+            }
+            val input = ctx.contentResolver.openInputStream(uri) ?: throw IllegalStateException("열 수 없음")
+            input.use { inp -> dest.outputStream().use { out -> inp.copyTo(out) } }
+            if (dest.length() == 0L) { dest.delete(); null } else {
+                android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.absolutePath), arrayOf("application/pdf"), null)
+                dest.absolutePath
+            }
+        } catch (e: Exception) {
+            null
+        }
+
         /** 공유된 URI를 실제 파일 경로로 바꾼다. 실패하면 파일명+크기로 MediaStore에서 찾는다. */
         @Suppress("DEPRECATION")
         fun resolvePath(ctx: Context, uri: Uri): String? {

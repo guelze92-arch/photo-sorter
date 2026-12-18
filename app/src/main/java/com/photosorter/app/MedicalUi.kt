@@ -59,7 +59,12 @@ fun MedicalSyncCard(tick: Int) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
-        Text("의료서류 앨범: ${count}장", style = MaterialTheme.typography.titleSmall)
+        Text("의료서류 폴더: ${count}개 (사진·PDF)", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "병원에서 받은 PDF는 공유 → '의료서류로 보내기'를 누르면 같은 폴더에 들어가요.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
