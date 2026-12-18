@@ -71,6 +71,25 @@ class SortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 }
 
 object Notifier {
+    /** 단순 알림 */
+    fun simple(ctx: Context, title: String, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(title.hashCode(), n)
+        } catch (e: SecurityException) {
+            // 알림 권한 없음
+        }
+    }
+
     /** 여행·기념일 앨범이 자동으로 만들어졌을 때 (이름 바꾸기·되돌리기는 앱 '사건' 탭) */
     fun event(ctx: Context, ev: PlannedEvent) {
         if (Build.VERSION.SDK_INT >= 33 &&

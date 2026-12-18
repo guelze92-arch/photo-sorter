@@ -83,6 +83,8 @@ object Scanner {
         // 원격 앨범 구조 설정 확인 (6시간마다), 귀가 후 여행 정리, 지난 기념일 묶기
         runCatching { Albums.checkRemote() }
         runCatching { Events.settle(ctx) }
+        // 의료서류 20MB 넘는 파일은 동기화 앱이 올릴 수 있게 줄이기
+        runCatching { MedicalSize.sweep(ctx) }
         return n
     }
 

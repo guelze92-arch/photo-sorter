@@ -120,7 +120,11 @@ class ShareActivity : ComponentActivity() {
                             onClick = {
                                 busy = true
                                 scope.launch {
-                                    val n = withContext(Dispatchers.IO) { pdfs.count { copyPdf(this@ShareActivity, it) != null } }
+                                    val n = withContext(Dispatchers.IO) {
+                                        val c = pdfs.count { copyPdf(this@ShareActivity, it) != null }
+                                        runCatching { MedicalSize.sweep(this@ShareActivity) }
+                                        c
+                                    }
                                     Toast.makeText(
                                         this@ShareActivity,
                                         if (n > 0) "PDF ${n}개를 의료서류에 넣었어요" else "PDF를 넣지 못했어요",
