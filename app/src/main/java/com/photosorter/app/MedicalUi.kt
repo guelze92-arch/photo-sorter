@@ -62,7 +62,8 @@ fun MedicalSyncCard(tick: Int) {
         Text("의료서류 폴더: ${count}개 (사진·PDF)", style = MaterialTheme.typography.titleSmall)
         Text(
             "병원에서 받은 PDF는 공유 → '의료서류로 보내기'를 누르면 같은 폴더에 들어가요. " +
-                "20MB 넘는 파일은 사진은 줄이고 PDF는 페이지별 사진으로 나눠요(원본은 보관_의료원본에 보관).",
+                "10MB 넘는 파일은 보험 청구함이 원본을 받을 수 있게 줄여요: 사진은 해상도를 낮추고, " +
+                    "PDF는 한 파일 그대로 가볍게 다시 만들어요(원본은 보관_의료원본에 보관).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
