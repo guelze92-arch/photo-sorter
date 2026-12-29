@@ -15,6 +15,7 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -38,15 +39,22 @@ class App : Application(), ImageLoaderFactory {
         Store.init(this)
         Albums.init(this)
         Catalog.init(this)
+        Highlights.init(this)
         Notifier.createChannel(this)
         schedule(this)
     }
 
     companion object {
         private const val WORK = "auto-sort"
+        private const val HL_WORK = "highlight-score"
 
         fun schedule(ctx: Context) {
             val wm = WorkManager.getInstance(ctx)
+            // 하이라이트 점수: 하루 1번, 충전 중이고 배터리가 넉넉할 때만
+            val hl = PeriodicWorkRequestBuilder<HighlightWorker>(1, TimeUnit.DAYS)
+                .setConstraints(Constraints.Builder().setRequiresCharging(true).setRequiresBatteryNotLow(true).build())
+                .build()
+            wm.enqueueUniquePeriodicWork(HL_WORK, ExistingPeriodicWorkPolicy.KEEP, hl)
             if (Prefs.autoEnabled) {
                 val req = PeriodicWorkRequestBuilder<SortWorker>(15, TimeUnit.MINUTES).build()
                 wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
@@ -66,6 +74,18 @@ class SortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         } catch (e: Exception) {
             // 다음 주기에 다시 시도
         }
+        runCatching { Highlights.maybeNotifyMonth(applicationContext) }
+        runCatching { WidgetUpdater.refreshIfNewDay(applicationContext) }
+        return Result.success()
+    }
+}
+
+/** 충전 중에 하루 1번: 점수 없는 추억 사진·영상에 하이라이트 점수를 매긴다 (한 번에 최대 800장, 남은 건 다음 날). */
+class HighlightWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        runCatching { Highlights.scoreMissing(applicationContext, 800) }
+        runCatching { Highlights.maybeNotifyMonth(applicationContext) }
+        runCatching { WidgetUpdater.refreshIfNewDay(applicationContext) }
         return Result.success()
     }
 }
@@ -109,6 +129,29 @@ object Notifier {
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(ev.id.hashCode(), n)
+        } catch (e: SecurityException) {
+            // 알림 권한 없음
+        }
+    }
+
+    /** 누르면 앱의 탭을 여는 알림 */
+    fun open(ctx: Context, title: String, text: String, tab: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val pi = PendingIntent.getActivity(
+            ctx, tab.hashCode(), Intent(ctx, MainActivity::class.java).putExtra("tab", tab),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(title.hashCode(), n)
         } catch (e: SecurityException) {
             // 알림 권한 없음
         }

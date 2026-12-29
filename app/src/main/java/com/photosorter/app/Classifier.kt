@@ -126,7 +126,7 @@ class Classifier : AutoCloseable {
 
     /**
      * 동영상: 영상 전체에서 고르게 장면 5개를 뽑아 얼굴을 찾는다.
-     * 절반 이상 장면에 얼굴 → 인물 확실, 1장면 이상 → 인물 애매, 없으면 그대로 둠.
+     * 절반 이상 장면에 얼굴 → 인물 확실, 1장면 이상 → 인물 애매, 없으면 가운데 장면 사물로 일상(음식·풍경 포함).
      */
     suspend fun classifyVideo(path: String, sensitivity: Int): Classification? {
         val mmr = MediaMetadataRetriever()
@@ -139,6 +139,7 @@ class Classifier : AutoCloseable {
             var frames = 0
             var faceFrames = 0
             var anyFace = 0
+            var labels: List<Pair<String, Float>> = emptyList()
             for (i in 0 until count) {
                 val tUs = durMs * 1000L * (2 * i + 1) / (2 * count)
                 val raw = mmr.getScaledFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 960, 960) ?: continue
@@ -152,6 +153,11 @@ class Classifier : AutoCloseable {
                     } ?: 0f
                     if (faces.isNotEmpty()) anyFace++
                     if (faces.isNotEmpty() && maxFace >= FACE_SURE[s]) faceFrames++
+                    // 가운데 장면의 사물 라벨: 사람이 없는 영상의 추억 종류 판정용
+                    if (i == count / 2) {
+                        labels = runCatching { labeler.process(InputImage.fromBitmap(bmp, 0)).await().map { it.text to it.confidence } }
+                            .getOrDefault(emptyList())
+                    }
                 } finally {
                     if (bmp !== raw) bmp.recycle()
                     raw.recycle()
@@ -161,7 +167,8 @@ class Classifier : AutoCloseable {
             return when {
                 faceFrames * 2 >= frames -> Classification(Verdict.SURE, Target.PERSON, false, faceFrames, 0, 0f)
                 anyFace >= 1 -> Classification(Verdict.UNSURE, Target.PERSON, false, anyFace, 0, 0f)
-                else -> Classification(Verdict.OTHER, null, false, 0, 0, 0f)
+                // 사람이 없는 영상도 추억(일상)으로 정리
+                else -> Classification(Verdict.SURE, memoryType(labels), false, 0, 0, 0f)
             }
         } catch (e: Exception) {
             return null

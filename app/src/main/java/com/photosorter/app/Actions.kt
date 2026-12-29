@@ -61,6 +61,7 @@ object Actions {
         MediaScannerConnection.scanFile(ctx, arrayOf(src.absolutePath, dest.absolutePath), null, null)
         Store.remap(src.absolutePath, dest.absolutePath)
         Catalog.remap(src.absolutePath, dest.absolutePath)
+        runCatching { Highlights.remap(src.absolutePath, dest.absolutePath) }
         return dest.absolutePath
     }
 

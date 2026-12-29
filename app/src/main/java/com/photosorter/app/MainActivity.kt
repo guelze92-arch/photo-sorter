@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("홈", Icons.Filled.Home),
+    HIGHLIGHT("추억", Icons.Filled.Star),
     REVIEW("검토함", Icons.Filled.CheckCircle),
     EVENTS("사건", Icons.Filled.DateRange),
     SEARCH("검색", Icons.Filled.Search),
@@ -134,6 +136,7 @@ fun Root(startTab: String? = null) {
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
                 Tab.HOME -> HomeScreen(tick, refresh) { tab = Tab.EVENTS }
+                Tab.HIGHLIGHT -> HighlightScreen(tick)
                 Tab.REVIEW -> ReviewScreen(tick, refresh)
                 Tab.EVENTS -> EventsScreen(tick)
                 Tab.SEARCH -> SearchScreen(tick)

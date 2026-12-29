@@ -111,6 +111,21 @@ object Prefs {
         get() = sp.getString("not_trip", "") ?: ""
         set(v) = sp.edit().putString("not_trip", v).apply()
 
+    // ---------- 하이라이트 / 위젯 ----------
+    /** 하이라이트 후보 준비 알림을 보낸 달 (yyyy-MM) */
+    var highlightNotified: String
+        get() = sp.getString("hl_notified", "") ?: ""
+        set(v) = sp.edit().putString("hl_notified", v).apply()
+
+    /** 위젯이 오늘 보여주는 사진과 그 날짜(dayIndex) */
+    var widgetPath: String
+        get() = sp.getString("widget_path", "") ?: ""
+        set(v) = sp.edit().putString("widget_path", v).apply()
+
+    var widgetDay: Long
+        get() = sp.getLong("widget_day", -1L)
+        set(v) = sp.edit().putLong("widget_day", v).apply()
+
     /** 보관_신분 앨범을 갤러리·구글 포토 백업에서 숨김 (.nomedia) */
     var hideIdAlbum: Boolean
         get() = b("hide_id_album", false)
