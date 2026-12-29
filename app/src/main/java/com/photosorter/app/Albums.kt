@@ -247,6 +247,8 @@ object Albums {
                 val b = runCatching { Calendar.getInstance().apply { time = YMD.parse(a.birth)!! } }.getOrNull() ?: continue
                 val by = b.get(Calendar.YEAR)
                 if (year == by) out += b to "출생"
+                val fifty = (b.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 49) }
+                if (fifty.get(Calendar.YEAR) == year) out += fifty to "50일"
                 val hundred = (b.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 99) }
                 if (hundred.get(Calendar.YEAR) == year) out += hundred to "백일"
                 if (year == by + 1) cal(year, a.md)?.let { out += it to "돌" }

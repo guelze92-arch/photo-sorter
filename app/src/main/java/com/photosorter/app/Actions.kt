@@ -62,6 +62,7 @@ object Actions {
         Store.remap(src.absolutePath, dest.absolutePath)
         Catalog.remap(src.absolutePath, dest.absolutePath)
         runCatching { Highlights.remap(src.absolutePath, dest.absolutePath) }
+        runCatching { Pick.remap(src.absolutePath, dest.absolutePath) }
         return dest.absolutePath
     }
 

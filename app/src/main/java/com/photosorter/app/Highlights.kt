@@ -75,6 +75,8 @@ object Highlights {
         dir = File(ctx.filesDir, "highlights").apply { mkdirs() }
     }
 
+    fun dirFile(): File = dir
+
     fun monthKey(ms: Long): String = SimpleDateFormat("yyyy-MM", Locale.KOREA).format(Date(ms))
 
     // ---------- 저장 ----------
@@ -370,11 +372,11 @@ object Highlights {
         val mk = monthKey(cal.timeInMillis)
         if (Prefs.highlightNotified == mk) return
         if (picks(mk).isNotEmpty()) return
-        val n = monthCandidates(mk).size
+        val n = Pick.items(mk).size
         if (n < PICK) return
         Prefs.highlightNotified = mk
         val label = "${cal.get(Calendar.MONTH) + 1}월"
-        Notifier.open(ctx, "$label 하이라이트 후보가 준비됐어요", "후보 ${n}장 중 ${PICK}장을 골라주세요", "HIGHLIGHT")
+        Notifier.open(ctx, "$label 하이라이트를 골라볼까요?", "${n}장을 훑어보고 마음에 드는 사진에 하트를 눌러주세요", "HIGHLIGHT")
     }
 
     // ---------- 점수 계산기 ----------

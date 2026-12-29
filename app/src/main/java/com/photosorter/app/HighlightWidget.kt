@@ -45,10 +45,13 @@ object WidgetUpdater {
         render(ctx, force = false)
     }
 
-    /** 고를 수 있는 사진: 확정한 하이라이트 전부. 아직 하나도 없으면 최근 석 달 후보 상위 10장씩. */
+    /** 고를 수 있는 사진: 확정한 하이라이트 전부. 없으면 최근 하트, 그것도 없으면 최근 석 달 자동 후보. */
     private fun pool(): List<String> {
         val chosen = Highlights.allPicks().values.flatten().distinct().filter { File(it).exists() }
         if (chosen.isNotEmpty()) return chosen
+        // 아직 확정 전이면 하트 누른 사진, 그것도 없으면 최근 석 달 자동 후보
+        val liked = Pick.months().take(3).flatMap { Pick.likes(it) }.filter { File(it).exists() }
+        if (liked.isNotEmpty()) return liked
         return Highlights.months().take(3).flatMap { mk -> Highlights.monthCandidates(mk, Highlights.PICK).map { it.s.path } }
     }
 
@@ -71,8 +74,11 @@ object WidgetUpdater {
         }.filter(::fresh)
         val unseen = list.filter(::fresh)
         val from = past.ifEmpty { unseen.ifEmpty { list } }
-        val idx = ((today * 2654435761L) % from.size).toInt().let { if (it < 0) it + from.size else it }
-        return from.sortedBy { it }[idx]
+        // 순위(Elo)가 높은 사진부터, 같은 점수면 날짜로 섞기
+        val r = Pick.ratings(from)
+        val top = from.sortedByDescending { r[it]!!.first }.take(5)
+        val idx = ((today * 2654435761L) % top.size).toInt().let { if (it < 0) it + top.size else it }
+        return top[idx]
     }
 
     fun caption(path: String): String {
@@ -86,20 +92,8 @@ object WidgetUpdater {
         else SimpleDateFormat("yyyy년 M월 d일", Locale.KOREA).format(d)
         val ev = Catalog.get(path)?.event ?: ""
         if (ev.isNotEmpty()) Catalog.events().firstOrNull { it.id == ev }?.name?.let { parts += it.replace('_', ' ') }
-        babyAge(taken)?.let { parts += it }
+        Pick.babyAge(taken)?.let { parts += it }
         return parts.joinToString(" · ")
-    }
-
-    /** 설정의 기념일 중 출생일이 있으면 '생후 N개월' (돌 전까지) */
-    private fun babyAge(taken: Long): String? {
-        val birth = Albums.get().anniversaries.firstOrNull { it.birth.isNotBlank() }?.birth ?: return null
-        val b = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).parse(birth) }.getOrNull() ?: return null
-        if (taken < b.time) return null
-        val cb = Calendar.getInstance().apply { time = b }
-        val ct = Calendar.getInstance().apply { timeInMillis = taken }
-        var months = (ct.get(Calendar.YEAR) - cb.get(Calendar.YEAR)) * 12 + ct.get(Calendar.MONTH) - cb.get(Calendar.MONTH)
-        if (ct.get(Calendar.DAY_OF_MONTH) < cb.get(Calendar.DAY_OF_MONTH)) months--
-        return if (months in 0..11) "생후 ${months}개월" else null
     }
 
     private fun thumb(path: String): Bitmap? {
