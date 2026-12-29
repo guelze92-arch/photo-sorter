@@ -62,7 +62,7 @@ fun SettingsScreen(refresh: () -> Unit) {
             ToggleRow("카메라", "DCIM/Camera", Prefs.srcCamera) { Prefs.srcCamera = it }
             ToggleRow("다운로드", "Download", Prefs.srcDownload) { Prefs.srcDownload = it }
             ToggleRow("카카오톡 저장", "KakaoTalk 폴더", Prefs.srcKakao) { Prefs.srcKakao = it }
-            ToggleRow("동영상 정리", "인물 영상 → 사진과 같은 추억_인물 앨범 · 충전 중에만 · 촬영 1시간 뒤", Prefs.videoEnabled) {
+            ToggleRow("동영상 정리", "인물 영상 → 사진과 같은 인물 앨범 · 충전 중에만 · 촬영 1시간 뒤", Prefs.videoEnabled) {
                 Prefs.videoEnabled = it
             }
             Text(
@@ -90,11 +90,11 @@ fun SettingsScreen(refresh: () -> Unit) {
             Text("앨범 구조", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Pictures/2026/추억/2026_추억_인물_12월 (월별) · 일상 · 음식 · 풍경 · 반려동물\n" +
-                    "Pictures/2026/여행/2026_여행_12월_장소\nPictures/2026/기념일/2027_기념일_돌\n" +
-                    "Pictures/2026/행사/2026_행사_…\nPictures/2026/보관/2026_보관_영수증_12월 · 2026_보관_안내\n" +
-                    "Pictures/보관/보관_문서 · 필기 · 화면촬영 · 명함 · 레시피 · 신분 (연도 밖)\n" +
-                    "Pictures/의료서류 (보험 청구 연동, 그대로 유지)\n갤러리에는 맨 아래 앨범 이름만 보여요",
+                "Pictures/2026/2026_인물 · 2026_일상 (음식·풍경·반려동물 포함)\n" +
+                    "Pictures/2026/2026_여행_12월_장소 · 2026_기념일_출생 · 2026_행사_…\n" +
+                    "Pictures/보관/보관_영수증_2026 · 보관_문서 (필기·안내·레시피 포함) · 화면촬영 · 명함 · 신분\n" +
+                    "Pictures/의료서류 (보험 청구 연동, 그대로 유지)\n" +
+                    "월별로는 갤러리 사진 탭에서 보면 돼요. 갤러리에는 맨 아래 앨범 이름만 보여요",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(6.dp))
@@ -103,6 +103,15 @@ fun SettingsScreen(refresh: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(8.dp))
+            ToggleRow(
+                "신분증 앨범 숨기기",
+                "보관_신분을 갤러리와 구글 포토 백업에서 빼요. 앱의 글자 검색으로는 계속 찾을 수 있어요. 이미 백업된 사진은 구글 포토에 남아요",
+                Prefs.hideIdAlbum,
+            ) {
+                Prefs.hideIdAlbum = it
+                Albums.applyIdHidden(ctx)
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { Gallery.openApp(ctx) }) { Text("갤러리 열기") }
         }

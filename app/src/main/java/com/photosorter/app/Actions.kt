@@ -41,6 +41,9 @@ object Actions {
         val isNew = !dir.exists()
         if (isNew && !dir.mkdirs()) return null
         if (isNew && dir.absolutePath.contains("/Pictures/")) Store.addNewFolder(dir.name)
+        if (Prefs.hideIdAlbum && dir.absolutePath == Albums.dir(Target.ID, System.currentTimeMillis()).absolutePath) {
+            runCatching { File(dir, ".nomedia").let { if (!it.exists()) it.createNewFile() } }
+        }
         var dest = File(dir, src.name)
         var i = 1
         while (dest.exists()) {

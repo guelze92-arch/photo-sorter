@@ -16,8 +16,15 @@ import java.util.Calendar
 import java.util.UUID
 import kotlin.math.roundToInt
 
-/** 한 장의 이동 계획 */
-data class Move(val path: String, val target: Target, val place: String = "", val name: String = "", val eventId: String = "")
+/** 한 장의 이동 계획. leaf: 비어 있지 않으면 이미 있는 사건 앨범을 이름 그대로 새 구조 자리로 옮긴다 */
+data class Move(
+    val path: String,
+    val target: Target,
+    val place: String = "",
+    val name: String = "",
+    val eventId: String = "",
+    val leaf: String = "",
+)
 
 /** 사건 하나 (계획 단계) */
 data class PlannedEvent(val id: String, val type: Target, val name: String, val start: Long, val end: Long, val paths: List<String>)
@@ -414,7 +421,10 @@ object Events {
             val ev = inEvent[e.path]
             val mv = when {
                 ev != null -> Move(e.path, ev.second, place = ev.first.name, name = ev.first.name, eventId = ev.first.id)
-                Target.from(e.cat)?.isEvent == true -> null // 이미 사건 앨범: 이번 분석 범위 밖이면 그대로
+                // 이미 사건 앨범: 이번 분석 범위 밖이면 이름은 그대로, 구조가 바뀌었으면 새 자리로만 옮김
+                Target.from(e.cat)?.isEvent == true ->
+                    if (Albums.isAppPath(e.path)) Move(e.path, Target.from(e.cat)!!, eventId = e.event, leaf = File(e.path).parentFile?.name ?: "")
+                    else null
                 Target.from(e.cat) != null -> Move(e.path, Target.from(e.cat)!!)
                 else -> { untouched++; null }
             } ?: continue
@@ -426,7 +436,7 @@ object Events {
     private fun relOf(path: String) = path.removePrefix(root.absolutePath + "/").substringBeforeLast('/')
 
     private fun samePlace(e: Entry, m: Move): Boolean =
-        relOf(e.path) == Albums.relFor(m.target, e.taken, m.place, m.name)
+        relOf(e.path) == (if (m.leaf.isNotEmpty()) Albums.keepLeafRel(m.target, e.taken, m.leaf) else Albums.relFor(m.target, e.taken, m.place, m.name))
 
     // ======================= 적용 =======================
 
@@ -439,7 +449,8 @@ object Events {
             p.moves.forEachIndexed { i, m ->
                 if (i % 20 == 0) _progress.value = "옮기는 중 ${i + 1} / ${p.moves.size}"
                 val e = Catalog.get(m.path) ?: return@forEachIndexed
-                val dest = Actions.moveFile(ctx, m.path, Albums.dir(m.target, e.taken, m.place, m.name)) ?: return@forEachIndexed
+                val dir = if (m.leaf.isNotEmpty()) Albums.keepLeafDir(m.target, e.taken, m.leaf) else Albums.dir(m.target, e.taken, m.place, m.name)
+                val dest = Actions.moveFile(ctx, m.path, dir) ?: return@forEachIndexed
                 Catalog.get(dest)?.let { Catalog.put(it.copy(event = m.eventId, held = false)) }
                 records += MoveRecord(UUID.randomUUID().toString(), m.path, dest, m.target.name, System.currentTimeMillis(), true)
                 n++

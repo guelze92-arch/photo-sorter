@@ -58,13 +58,13 @@ data class AlbumConfig(
  */
 object Albums {
     const val REMOTE_URL = "https://raw.githubusercontent.com/guelze92-arch/photo-sorter/main/config/albums.json"
-    const val SHIPPED_VERSION = 3
+    const val SHIPPED_VERSION = 4
     private lateinit var file: File
     @Volatile private var cache: AlbumConfig? = null
 
     fun init(ctx: Context) {
         file = File(ctx.filesDir, "albums.json")
-        // 이전 버전 구조로 저장된 설정은 새 기본값으로 (v3: 연도/종류/앨범 3단 구조)
+        // 이전 버전 구조로 저장된 설정은 새 기본값으로 (v4: 연도/앨범 2단 구조, 월별 폴더 없음)
         try {
             if (file.exists() && JSONObject(file.readText()).optInt("version", 1) < SHIPPED_VERSION) file.delete()
         } catch (e: Exception) {
@@ -132,6 +132,40 @@ object Albums {
     fun dir(t: Target, takenMs: Long, place: String = "", name: String = ""): File =
         File(Environment.getExternalStorageDirectory(), relFor(t, takenMs, place, name))
 
+    /**
+     * 이미 있는 사건 앨범(여행·기념일·행사)을 이름은 그대로 두고 새 구조의 자리로 옮길 때의 경로.
+     * 앨범 이름이 연도로 시작하면 그 연도 폴더에 둔다 (해를 넘긴 여행이 둘로 갈라지지 않게).
+     */
+    fun keepLeafRel(t: Target, takenMs: Long, leaf: String): String {
+        val y = leaf.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }?.toIntOrNull()
+        val ms = if (y != null) Calendar.getInstance().apply { clear(); set(y, Calendar.JANUARY, 1, 12, 0) }.timeInMillis else takenMs
+        val parent = relFor(t, ms).substringBeforeLast('/', "")
+        return if (parent.isEmpty()) leaf else "$parent/$leaf"
+    }
+
+    fun keepLeafDir(t: Target, takenMs: Long, leaf: String): File =
+        File(Environment.getExternalStorageDirectory(), keepLeafRel(t, takenMs, leaf))
+
+    // ---------- 신분 앨범 숨기기 (.nomedia) ----------
+    /**
+     * 켜면 보관_신분 폴더에 .nomedia 를 둬서 갤러리·구글 포토 백업에서 뺀다. 앱 안 글자 검색은 그대로.
+     * 이미 구글 포토에 올라간 사진은 지워지지 않는다.
+     */
+    fun applyIdHidden(ctx: Context) {
+        val d = dir(Target.ID, System.currentTimeMillis())
+        val marker = File(d, ".nomedia")
+        val hide = Prefs.hideIdAlbum
+        if (hide) {
+            if (!d.exists()) d.mkdirs()
+            if (!marker.exists()) runCatching { marker.createNewFile() }
+        } else if (marker.exists()) {
+            marker.delete()
+        }
+        // 갤러리 목록을 새로 고치도록 폴더 안 파일을 다시 등록
+        val files = d.listFiles()?.filter { it.isFile }?.map { it.absolutePath }?.toTypedArray() ?: return
+        if (files.isNotEmpty()) android.media.MediaScannerConnection.scanFile(ctx, files, null, null)
+    }
+
     /** 비교용: 하이픈·밑줄·띄어쓰기·가운뎃점 무시 */
     private fun norm(x: String) = x.replace(Regex("[-_\\s·]"), "")
 
@@ -142,6 +176,10 @@ object Albums {
         "추억일상" to Target.DAILY, "추억음식" to Target.FOOD, "추억풍경" to Target.SCENERY, "추억반려동물" to Target.PET,
         "보관문서" to Target.DOC, "보관필기" to Target.NOTE, "보관안내" to Target.NOTICE, "보관화면촬영" to Target.SCREEN,
         "보관명함" to Target.CARD, "보관레시피" to Target.RECIPE, "보관신분" to Target.ID,
+        // v1.3 (3단 구조) 이름: 2026_추억_인물_12월 · 2026_추억_일상 · 2026_보관_영수증_12월 · 2026_보관_안내
+        "\\d{4}추억인물\\d{2}월" to Target.PERSON, "\\d{4}추억일상" to Target.DAILY, "\\d{4}추억음식" to Target.FOOD,
+        "\\d{4}추억풍경" to Target.SCENERY, "\\d{4}추억반려동물" to Target.PET,
+        "\\d{4}보관영수증\\d{2}월" to Target.RECEIPT, "\\d{4}보관안내" to Target.NOTICE,
     ).map { (re, t) -> Regex(re) to t }
 
     /** 템플릿 → 폴더 이름 패턴 ({yyyy}=4자리, {MM}=2자리, {place}/{name}=아무 글자) */
@@ -174,7 +212,8 @@ object Albums {
         if (folderName == "의료서류") return Target.MEDICAL
         val f = norm(folderName)
         val cfg = get()
-        Target.entries.filter { it != Target.MEDICAL }.forEach { t ->
+        // 여러 분류가 한 앨범을 함께 쓰면 대표 분류가 먼저 걸리게 (문서 > 안내·필기·레시피, 일상은 원래 먼저)
+        Target.entries.filter { it != Target.MEDICAL }.sortedBy { if (it == Target.DOC) 0 else 1 }.forEach { t ->
             if (pattern(cfg.templates[t.name] ?: t.rel).matches(f)) return t
             if (pattern(t.rel).matches(f)) return t
         }

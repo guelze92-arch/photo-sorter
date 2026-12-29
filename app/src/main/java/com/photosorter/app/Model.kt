@@ -8,24 +8,26 @@ import java.util.Locale
  * 사진 분류. 실제 폴더 경로는 Albums(설정 파일 albums.json)의 템플릿으로 정한다.
  * rel 은 기본 템플릿이다. 의료서류는 보험 청구함 연동 때문에 경로가 고정이다.
  * 템플릿 변수: {yyyy} {MM} {place} {name}
+ * v4(2단): 여러 분류가 한 앨범을 함께 쓸 수 있다 (일상·음식·풍경·반려동물 → 일상, 문서·필기·안내·레시피 → 문서).
+ * 함께 쓰는 앨범은 폴더 이름만으로 분류를 알 수 없어서, Albums.targetOfFolder 가 대표 분류(일상·문서)로 본다.
  */
 enum class Target(val label: String, val rel: String, val archive: Boolean) {
-    PERSON("인물", "Pictures/{yyyy}/추억/{yyyy}_추억_인물_{MM}월", false),
-    DAILY("일상", "Pictures/{yyyy}/추억/{yyyy}_추억_일상", false),
-    FOOD("음식", "Pictures/{yyyy}/추억/{yyyy}_추억_음식", false),
-    SCENERY("풍경", "Pictures/{yyyy}/추억/{yyyy}_추억_풍경", false),
-    PET("반려동물", "Pictures/{yyyy}/추억/{yyyy}_추억_반려동물", false),
-    TRIP("여행", "Pictures/{yyyy}/여행/{yyyy}_여행_{MM}월_{place}", false),
-    ANNIV("기념일", "Pictures/{yyyy}/기념일/{yyyy}_기념일_{name}", false),
-    EVENT("행사", "Pictures/{yyyy}/행사/{yyyy}_행사_{MM}월_{place}", false),
-    RECEIPT("영수증", "Pictures/{yyyy}/보관/{yyyy}_보관_영수증_{MM}월", true),
-    NOTICE("안내·일정", "Pictures/{yyyy}/보관/{yyyy}_보관_안내", true),
+    PERSON("인물", "Pictures/{yyyy}/{yyyy}_인물", false),
+    DAILY("일상", "Pictures/{yyyy}/{yyyy}_일상", false),
+    FOOD("음식", "Pictures/{yyyy}/{yyyy}_일상", false),
+    SCENERY("풍경", "Pictures/{yyyy}/{yyyy}_일상", false),
+    PET("반려동물", "Pictures/{yyyy}/{yyyy}_일상", false),
+    TRIP("여행", "Pictures/{yyyy}/{yyyy}_여행_{MM}월_{place}", false),
+    ANNIV("기념일", "Pictures/{yyyy}/{yyyy}_기념일_{name}", false),
+    EVENT("행사", "Pictures/{yyyy}/{yyyy}_행사_{MM}월_{place}", false),
+    RECEIPT("영수증", "Pictures/보관/보관_영수증_{yyyy}", true),
+    NOTICE("안내·일정", "Pictures/보관/보관_문서", true),
     MEDICAL("의료서류", "Pictures/의료서류", true),
     DOC("문서", "Pictures/보관/보관_문서", true),
-    NOTE("필기·책", "Pictures/보관/보관_필기", true),
+    NOTE("필기·책", "Pictures/보관/보관_문서", true),
     SCREEN("화면촬영", "Pictures/보관/보관_화면촬영", true),
     CARD("명함", "Pictures/보관/보관_명함", true),
-    RECIPE("레시피·메뉴", "Pictures/보관/보관_레시피", true),
+    RECIPE("레시피·메뉴", "Pictures/보관/보관_문서", true),
     ID("신분·카드", "Pictures/보관/보관_신분", true);
 
     /** 사건 앨범(여행·기념일·행사)인지 */

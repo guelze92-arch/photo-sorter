@@ -111,6 +111,11 @@ object Prefs {
         get() = sp.getString("not_trip", "") ?: ""
         set(v) = sp.edit().putString("not_trip", v).apply()
 
+    /** 보관_신분 앨범을 갤러리·구글 포토 백업에서 숨김 (.nomedia) */
+    var hideIdAlbum: Boolean
+        get() = b("hide_id_album", false)
+        set(v) = setB("hide_id_album", v)
+
     var layoutVersion: Int
         get() = sp.getInt("layout_version", 1)
         set(v) = sp.edit().putInt("layout_version", v).apply()
