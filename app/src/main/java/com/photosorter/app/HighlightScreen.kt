@@ -18,13 +18,16 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -156,6 +159,8 @@ private fun HighlightHome(tick: Int, open: (String) -> Unit, openYear: (String) 
             }
         }
 
+        TasteCard(tick)
+
         SectionCard {
             Text("사진 분석 (선택)", style = MaterialTheme.typography.titleMedium)
             Text(
@@ -191,7 +196,14 @@ private fun BrowseScreen(month: String, onRank: (List<String>) -> Unit, onClose:
     var passed by remember { mutableStateOf(Pick.passed(month)) }
     var swipe by remember { mutableStateOf(false) }
     var expand by remember { mutableStateOf(false) }
-    LaunchedEffect(month) { moments = withContext(Dispatchers.IO) { Pick.moments(month) } }
+    var taste by remember { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    var byTaste by remember { mutableStateOf(Prefs.tasteSort) }
+    LaunchedEffect(month) {
+        moments = withContext(Dispatchers.IO) { Pick.moments(month) }
+        taste = withContext(Dispatchers.IO) { runCatching { Taste.scoreMonth(ctx, month) }.getOrDefault(emptyMap()) }
+    }
+    val useTaste = byTaste && taste.isNotEmpty()
+    fun groupTaste(g: ShotGroup): Float = g.members.maxOfOrNull { taste[it] ?: -1f } ?: -1f
 
     fun toggle(path: String) {
         val on = path !in likes
@@ -207,25 +219,38 @@ private fun BrowseScreen(month: String, onRank: (List<String>) -> Unit, onClose:
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !swipe, onClick = { swipe = false }, label = { Text("그리드") })
             FilterChip(selected = swipe, onClick = { swipe = true }, label = { Text("스와이프") })
-            if (!swipe) FilterChip(selected = expand, onClick = { expand = !expand }, label = { Text("비슷한 컷 펼치기") })
+            if (taste.isNotEmpty()) FilterChip(selected = byTaste, onClick = { byTaste = !byTaste; Prefs.tasteSort = byTaste }, label = { Text("취향순") })
+            if (!swipe) FilterChip(selected = expand, onClick = { expand = !expand }, label = { Text("펼치기") })
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 ms == null -> Text("사진 모으는 중…", Modifier.padding(24.dp))
                 ms.isEmpty() -> Text("이 달에는 추억 사진이 없어요", Modifier.padding(24.dp))
-                swipe -> SwipePane(month, ms, likes, passed, onChange = { likes = Pick.likes(month); passed = Pick.passed(month) })
+                swipe -> SwipePane(month, ms, likes, passed, if (useTaste) taste else null, onChange = { likes = Pick.likes(month); passed = Pick.passed(month) })
                 else -> {
-                    val rows = remember(ms, expand) {
-                        ms.flatMap { m ->
-                            val cells = if (expand) m.groups.flatMap { g -> g.members.map { p -> ShotGroup(p, listOf(p), g.taken, Gallery.isVideo(p)) } } else m.groups
-                            listOf<Row4>(Row4.Header(m)) + cells.chunked(4).map { Row4.Cells(it, expand) }
+                    val rows = remember(ms, expand, useTaste, taste) {
+                        fun cellsOf(gs: List<ShotGroup>) =
+                            if (expand) gs.flatMap { g -> g.members.map { p -> ShotGroup(p, listOf(p), g.taken, Gallery.isVideo(p)) } } else gs
+                        if (useTaste) {
+                            // 취향순: 순간 구분 없이 마음에 들 만한 사진부터
+                            val all = cellsOf(ms.flatMap { it.groups }).sortedByDescending { groupTaste(it) }
+                            val head = Moment("taste", 0, 0, "취향순 · 고르신 사진과 비슷한 순서", emptyList())
+                            listOf<Row4>(Row4.Header(head)) + all.chunked(4).map { Row4.Cells(it, expand) }
+                        } else {
+                            ms.flatMap { m -> listOf<Row4>(Row4.Header(m)) + cellsOf(m.groups).chunked(4).map { Row4.Cells(it, expand) } }
+                        }
+                    }
+                    val recommend = remember(useTaste, taste, ms) {
+                        if (!useTaste) emptySet() else {
+                            val gs = ms.flatMap { it.groups }.sortedByDescending { groupTaste(it) }
+                            gs.take(maxOf(3, gs.size / 10)).flatMap { it.members }.toSet()
                         }
                     }
                     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                         items(rows) { r ->
                             when (r) {
                                 is Row4.Header -> Text(
-                                    "${r.m.title} · ${r.m.count}장",
+                                    if (r.m.id == "taste") r.m.title else "${r.m.title} · ${r.m.count}장",
                                     style = MaterialTheme.typography.titleSmall,
                                     modifier = Modifier.padding(top = 14.dp, bottom = 6.dp, start = 4.dp),
                                 )
@@ -243,6 +268,7 @@ private fun BrowseScreen(month: String, onRank: (List<String>) -> Unit, onClose:
                                             Thumb(g.rep, Modifier.fillMaxSize())
                                             val badge = buildString {
                                                 if (on) append("♥ ")
+                                                if (!on && g.members.any { it in recommend }) append("추천 ")
                                                 if (g.video) append("▶ ")
                                                 if (!r.expanded && g.members.size > 1) append("+${g.members.size - 1}")
                                             }.trim()
@@ -295,11 +321,15 @@ private fun BrowseScreen(month: String, onRank: (List<String>) -> Unit, onClose:
 
 /** 한 장씩: 오른쪽으로 밀면 하트, 왼쪽은 패스. 아직 안 본 묶음만 순서대로. */
 @Composable
-private fun SwipePane(month: String, moments: List<Moment>, likes: Set<String>, passed: Set<String>, onChange: () -> Unit) {
+private fun SwipePane(
+    month: String, moments: List<Moment>, likes: Set<String>, passed: Set<String>, taste: Map<String, Float>?, onChange: () -> Unit,
+) {
     val ctx = LocalContext.current
-    val queue = remember(moments, likes, passed) {
-        moments.flatMap { m -> m.groups.map { m to it } }
+    val queue = remember(moments, likes, passed, taste) {
+        val q = moments.flatMap { m -> m.groups.map { m to it } }
             .filter { (_, g) -> g.members.none { it in likes || it in passed } }
+        // 취향순이면 마음에 들 만한 사진부터 보여준다
+        if (taste == null) q else q.sortedByDescending { (_, g) -> g.members.maxOfOrNull { taste[it] ?: -1f } ?: -1f }
     }
     var undo by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
     var dx by remember { mutableFloatStateOf(0f) }
@@ -496,4 +526,81 @@ private fun YearScreen(year: String, onRank: (List<String>) -> Unit, onClose: ()
         TextButton(onClick = onClose, modifier = Modifier.padding(horizontal = 16.dp)) { Text("닫기") }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** 취향 학습: 학습용 앨범 고르기와 학습 진행 */
+@Composable
+private fun TasteCard(tick: Int) {
+    val ctx = LocalContext.current
+    val running by Taste.running.collectAsState()
+    val progress by Taste.progress.collectAsState()
+    var picking by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<Pair<Set<String>, Int>?>(null) }
+    LaunchedEffect(tick, running, picking) {
+        info = withContext(Dispatchers.IO) { Taste.albums(ctx) to Taste.learnedCount(ctx) }
+    }
+    SectionCard {
+        Text("취향 학습", style = MaterialTheme.typography.titleMedium)
+        val albums = info?.first ?: emptySet()
+        Text(
+            if (albums.isEmpty()) "학습용 앨범을 골라주세요. 2024·2025 하이라이트 앨범처럼 직접 고른 사진이 모인 앨범이면 돼요."
+            else "앨범: " + albums.joinToString(", ") { it.trimEnd('/').substringAfterLast('/') } + " · 학습한 사진 ${info?.second ?: 0}장",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            "고르신 사진과 비슷한 사진이 훑어보기 위쪽에 와요. 최근에 고른 사진일수록 크게 반영해서, 관심사가 바뀌면 정렬도 따라가요.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (progress.isNotEmpty()) Text(progress, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { picking = true }) { Text("앨범 고르기") }
+            Button(onClick = { Taste.start(ctx) }, enabled = !running) { Text(if (running) "학습 중…" else "지금 학습하기") }
+        }
+    }
+    if (picking) AlbumPicker { picking = false }
+}
+
+@Composable
+private fun AlbumPicker(onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    var folders by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
+    var chosen by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(Unit) {
+        val (f, a) = withContext(Dispatchers.IO) { Taste.folders(ctx) to Taste.albums(ctx) }
+        folders = f
+        chosen = a
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("학습용 앨범") },
+        text = {
+            val list = folders
+            if (list == null) Text("앨범 찾는 중…")
+            else LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(list) { (rp, n) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { chosen = if (rp in chosen) chosen - rp else chosen + rp },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = rp in chosen, onCheckedChange = { chosen = if (it) chosen + rp else chosen - rp })
+                        Column {
+                            Text(rp.trimEnd('/').substringAfterLast('/'), style = MaterialTheme.typography.bodyLarge)
+                            Text("${rp.trimEnd('/')} · ${n}장", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Prefs.tasteAlbums = chosen
+                Taste.start(ctx)
+                onDone()
+            }) { Text("저장하고 학습") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("닫기") } },
+    )
 }

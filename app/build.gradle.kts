@@ -46,6 +46,9 @@ android {
     buildFeatures {
         compose = true
     }
+    androidResources {
+        noCompress += "tflite"
+    }
 }
 
 dependencies {
@@ -72,4 +75,6 @@ dependencies {
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+    // 취향 학습: 사진 분위기 임베딩 (MobileNet V3 Small, assets 에 모델 포함)
+    implementation("com.google.mediapipe:tasks-vision:0.10.14")
 }

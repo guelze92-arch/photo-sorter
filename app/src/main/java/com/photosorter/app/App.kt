@@ -84,6 +84,7 @@ class SortWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 class HighlightWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         runCatching { Highlights.scoreMissing(applicationContext, 800) }
+        runCatching { Taste.embedMissing(applicationContext, 1500) }
         runCatching { Highlights.maybeNotifyMonth(applicationContext) }
         runCatching { WidgetUpdater.refreshIfNewDay(applicationContext) }
         return Result.success()

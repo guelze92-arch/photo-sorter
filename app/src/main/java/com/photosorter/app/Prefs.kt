@@ -126,6 +126,16 @@ object Prefs {
         get() = sp.getLong("widget_day", -1L)
         set(v) = sp.edit().putLong("widget_day", v).apply()
 
+    /** 취향 학습용 앨범 (상대 경로). null 이면 이름에 '하이라이트'가 든 폴더를 자동으로 */
+    var tasteAlbums: Set<String>?
+        get() = if (sp.contains("taste_albums")) sp.getStringSet("taste_albums", emptySet())?.toSet() else null
+        set(v) = if (v == null) sp.edit().remove("taste_albums").apply() else sp.edit().putStringSet("taste_albums", v).apply()
+
+    /** 훑어보기를 취향순으로 */
+    var tasteSort: Boolean
+        get() = b("taste_sort", true)
+        set(v) = setB("taste_sort", v)
+
     /** 보관_신분 앨범을 갤러리·구글 포토 백업에서 숨김 (.nomedia) */
     var hideIdAlbum: Boolean
         get() = b("hide_id_album", false)

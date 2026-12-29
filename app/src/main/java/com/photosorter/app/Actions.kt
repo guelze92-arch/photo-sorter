@@ -63,6 +63,7 @@ object Actions {
         Catalog.remap(src.absolutePath, dest.absolutePath)
         runCatching { Highlights.remap(src.absolutePath, dest.absolutePath) }
         runCatching { Pick.remap(src.absolutePath, dest.absolutePath) }
+        runCatching { Taste.remap(src.absolutePath, dest.absolutePath) }
         return dest.absolutePath
     }
 
