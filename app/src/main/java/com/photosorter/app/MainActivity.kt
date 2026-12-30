@@ -226,6 +226,7 @@ fun HomeScreen(tick: Int, refresh: () -> Unit, goEvents: () -> Unit = {}) {
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
         }
+        BlogCard(tick)
         MigrationCard()
         NewFoldersCard(tick, refresh)
         BestCard(tick)

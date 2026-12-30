@@ -17,6 +17,7 @@ enum class Target(val label: String, val rel: String, val archive: Boolean) {
     FOOD("음식", "Pictures/{yyyy}/{yyyy}_일상", false),
     SCENERY("풍경", "Pictures/{yyyy}/{yyyy}_일상", false),
     PET("반려동물", "Pictures/{yyyy}/{yyyy}_일상", false),
+    BLOG("블로그", "Pictures/{yyyy}/{yyyy}_블로그_{MM}월", false), // 복사본만 (블로그 모드·공유)
     TRIP("여행", "Pictures/{yyyy}/{yyyy}_여행_{MM}월_{place}", false),
     ANNIV("기념일", "Pictures/{yyyy}/{yyyy}_기념일_{name}", false),
     EVENT("행사", "Pictures/{yyyy}/{yyyy}_행사_{MM}월_{place}", false),
@@ -37,9 +38,9 @@ enum class Target(val label: String, val rel: String, val archive: Boolean) {
     companion object {
         fun from(name: String?): Target? = entries.firstOrNull { it.name == name }
         fun labelOf(name: String?): String = from(name)?.label ?: "기타"
-        val memories get() = entries.filter { !it.archive && !it.isEvent }
+        val memories get() = entries.filter { !it.archive && !it.isEvent && it != BLOG }
         val archives get() = entries.filter { it.archive }
-        val pickable get() = entries.filter { !it.isEvent }
+        val pickable get() = entries.filter { !it.isEvent && it != BLOG }
     }
 }
 

@@ -18,7 +18,8 @@
     "SCREEN": "Pictures/보관/보관_화면촬영",
     "CARD": "Pictures/보관/보관_명함",
     "RECIPE": "Pictures/보관/보관_문서",
-    "ID": "Pictures/보관/보관_신분"
+    "ID": "Pictures/보관/보관_신분",
+    "BLOG": "Pictures/{yyyy}/{yyyy}_블로그_{MM}월"
   },
   "trip": {
     "minKm": 20.0,

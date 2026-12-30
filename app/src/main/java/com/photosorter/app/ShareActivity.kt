@@ -78,6 +78,18 @@ class ShareActivity : ComponentActivity() {
                                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                Button(
+                                    onClick = {
+                                        busy = true
+                                        scope.launch {
+                                            val n = withContext(Dispatchers.IO) { paths.count { Blog.copy(this@ShareActivity, it) != null } }
+                                            Toast.makeText(this@ShareActivity, "${n}장을 블로그 앨범에 복사했어요 (위치 정보 지움)", Toast.LENGTH_SHORT).show()
+                                            finish()
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("블로그로 복사 (위치 지움 · 원본 그대로)") }
                                 Target.pickable.forEach { t ->
                                     Button(onClick = { go(t) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                         Text(t.label)

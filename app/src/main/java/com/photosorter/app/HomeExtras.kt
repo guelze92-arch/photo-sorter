@@ -151,3 +151,37 @@ fun BestCard(tick: Int) {
 
 private val DAY = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA)
 private val SHORT = SimpleDateFormat("M.d", Locale.KOREA)
+
+/** 블로그 모드: 켜 둔 동안 찍은 사진은 위치 지운 복사본이 블로그 앨범에 들어간다 */
+@Composable
+fun BlogCard(tick: Int) {
+    val ctx = LocalContext.current
+    var until by remember(tick) { mutableStateOf(Blog.activeUntil()) }
+    val count = remember(tick, until) { Blog.countThisMonth() }
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                Text("블로그 모드", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (until > 0) "켜짐 · ${SimpleDateFormat("H:mm", Locale.KOREA).format(Date(until))}까지 찍은 사진을 블로그 앨범에 복사"
+                    else "꺼짐 · 켜면 ${Blog.DEFAULT_HOURS}시간 동안 찍은 사진을 블로그 앨범에 복사",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(checked = until > 0, onCheckedChange = { on ->
+                if (on) Blog.turnOn() else Blog.turnOff()
+                until = Blog.activeUntil()
+                Blog.refreshTile(ctx)
+            })
+        }
+        Text(
+            "이번 달 블로그 앨범 ${count}장 · 복사본은 위치 정보를 지우고, 원본은 추억 앨범에 그대로 둬요. " +
+                "빠른 설정에 '블로그 모드' 타일을 추가하면 카메라 켜기 전에 한 번에 켤 수 있어요. " +
+                "이미 찍은 사진은 갤러리 공유 → '사진 정리반으로 분류' → '블로그로 복사'.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}

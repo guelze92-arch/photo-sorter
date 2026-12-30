@@ -39,6 +39,7 @@ class App : Application(), ImageLoaderFactory {
         Store.init(this)
         Albums.init(this)
         Catalog.init(this)
+        Blog.init(this)
         Highlights.init(this)
         Notifier.createChannel(this)
         schedule(this)

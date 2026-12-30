@@ -338,7 +338,7 @@ object Events {
         // 카메라·다운로드·카톡 사진과 앱이 만든 앨범만. 직접 만든 앨범·다른 앱 폴더는 절대 옮기지 않는다.
         if (!isSource(e.path) && !Albums.isAppPath(e.path)) return false
         val t = Target.from(e.cat)
-        if (t == Target.MEDICAL) return false
+        if (t == Target.MEDICAL || t == Target.BLOG) return false // 블로그 복사본은 사건에 넣지 않음
         if (t != null && t.archive && !cfg.includeArchives) return false
         return true
     }

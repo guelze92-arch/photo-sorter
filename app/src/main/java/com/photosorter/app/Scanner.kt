@@ -137,6 +137,8 @@ object Scanner {
         // 색인은 원래 경로로 넣고, 옮겨지면 Store.remap 이 따라간다
         if (t != null && t.archive) Store.putOcr(path, r.text)
         val taken = Actions.takenTime(ctx, path)
+        // 블로그 모드 동안 찍은 사진·영상: 위치 지운 복사본을 블로그 앨범에 (원본은 아래에서 평소대로 정리)
+        if (Blog.inWindow(taken)) Blog.copy(ctx, path, taken)
         if (t == Target.PERSON && r.best != null) Store.putBest(BestShot(path, r.best, taken))
         // 사건 엔진용 목록: 촬영 시각·위치
         val ll = Geo.latLon(ctx, path)
